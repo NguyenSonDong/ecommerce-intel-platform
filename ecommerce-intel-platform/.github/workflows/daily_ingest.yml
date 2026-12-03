@@ -1,0 +1,51 @@
+name: Daily E-commerce Data Ingestion
+
+on:
+  schedule:
+    # 08:00 AM UTC+7 (Vietnam time) = 01:00 AM UTC
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    name: Extract & Partition Bronze Data
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements-ingest.txt"
+
+      - name: Install ingestion dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-ingest.txt
+
+      - name: Run Tiki extractor
+        run: python -m src.ingestion.tiki_extractor
+
+      - name: Run retail extractor
+        run: python -m src.ingestion.retail_extractor
+
+      - name: Run SKU matcher
+        run: python -m src.ingestion.matcher
+
+      - name: Upload partitioned bronze artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bronze-parquet-${{ github.run_id }}
+          path: |
+            data/bronze/**/*.parquet
+            data/mapping/*.csv
+          if-no-files-found: warn
+          retention-days: 30

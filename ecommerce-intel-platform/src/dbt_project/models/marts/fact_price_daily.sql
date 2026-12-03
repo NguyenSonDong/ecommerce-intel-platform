@@ -1,0 +1,1 @@
+-- Bảng fact tổng hợp giá sản phẩm theo ngày

@@ -1,0 +1,21 @@
+# Python virtual environment & secrets
+.venv/
+.env
+
+# DuckDB & local data storage
+*.duckdb
+*.duckdb.wal
+data/bronze/*.parquet
+data/bronze/**/*.parquet
+data/qdrant_storage/
+
+# Python caches & test/lint artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# dbt build artifacts & logs
+target/
+dbt_packages/
+logs/

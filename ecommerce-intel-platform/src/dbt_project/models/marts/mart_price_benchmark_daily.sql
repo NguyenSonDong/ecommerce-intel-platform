@@ -1,0 +1,1 @@
+-- Bảng mart đối chiếu giá sản phẩm hàng ngày giữa các nguồn

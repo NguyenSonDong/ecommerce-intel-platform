@@ -1,0 +1,1 @@
+-- Bảng fact tổng hợp dữ liệu đánh giá sản phẩm
