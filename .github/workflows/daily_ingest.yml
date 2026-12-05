@@ -2,8 +2,8 @@ name: Daily E-commerce Data Ingestion
 
 on:
   schedule:
-    # 08:00 AM UTC+7 (Vietnam time) = 01:00 AM UTC
-    - cron: "0 1 * * *"
+    # 08:17 AM UTC+7 (Vietnam time) = 01:17 AM UTC
+    - cron: "17 1 * * *"
   workflow_dispatch:
 
 permissions:
