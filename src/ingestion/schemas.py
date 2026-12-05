@@ -84,6 +84,9 @@ class ProductCategory(StrEnum):
 
     WIRELESS_EARBUDS = "wireless_earbuds"
     POWER_BANK = "power_bank"
+    WIRELESS_MOUSE = "wireless_mouse"
+    KEYBOARD = "keyboard"
+    BLUETOOTH_SPEAKER = "bluetooth_speaker"
 
 
 class RetailSource(StrEnum):
@@ -118,10 +121,6 @@ def _reject_bool(value: Any) -> Any:
     if isinstance(value, bool) or _is_numpy_scalar(value, "bool_"):
         raise ValueError("Boolean is not allowed for numeric or temporal fields.")
     return value
-
-
-def _none_to_zero(value: Any) -> Any:
-    return 0 if value is None else value
 
 
 def _coerce_optional_bool(value: Any) -> Any:
@@ -234,8 +233,7 @@ def _parse_utc_datetime(value: Any) -> datetime:
 
 
 def _parse_quantity_sold(value: Any) -> Any:
-    raw = value.get("value", 0) if isinstance(value, dict) else value
-    return _none_to_zero(raw)
+    return value.get("value") if isinstance(value, dict) else value
 
 
 PositiveInt = Annotated[int, BeforeValidator(_reject_bool), Field(gt=0, le=_MAX_INT64)]
@@ -268,11 +266,11 @@ class TikiProduct(_BronzeModel):
     brand_name: OptionalText = None
     category: NormalizedCategory
     price: PositiveInt
-    original_price: PositiveInt
-    discount_rate: Annotated[DiscountPercent, BeforeValidator(_none_to_zero)] = 0.0
-    quantity_sold: Annotated[NonNegativeInt, BeforeValidator(_parse_quantity_sold)] = 0
-    rating_average: Annotated[RatingScore, BeforeValidator(_none_to_zero)] = 0.0
-    review_count: Annotated[NonNegativeInt, BeforeValidator(_none_to_zero)] = 0
+    original_price: PositiveInt | None = None
+    discount_rate: DiscountPercent | None = None
+    quantity_sold: Annotated[NonNegativeInt | None, BeforeValidator(_parse_quantity_sold)] = None
+    rating_average: RatingScore | None = None
+    review_count: NonNegativeInt | None = None
     seller_id: PositiveInt
     seller_name: NonEmptyStr
     is_official_store: Annotated[bool, BeforeValidator(_coerce_optional_bool)] = False
@@ -280,7 +278,7 @@ class TikiProduct(_BronzeModel):
 
     @model_validator(mode="after")
     def _check_price_consistency(self) -> Self:
-        if self.original_price < self.price:
+        if self.original_price is not None and self.original_price < self.price:
             raise ValueError("original_price must be greater than or equal to price.")
         return self
 

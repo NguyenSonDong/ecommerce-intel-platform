@@ -101,9 +101,30 @@ def test_tiki_product_quantity_sold_accepts_int() -> None:
     assert TikiProduct.model_validate(_valid_tiki_product(quantity_sold=77)).quantity_sold == 77
 
 
-def test_tiki_product_coerces_null_defaulted_metrics() -> None:
-    product = TikiProduct.model_validate(
+@pytest.mark.parametrize(
+    ("raw_category", "expected"),
+    [
+        ("wireless_earbuds", ProductCategory.WIRELESS_EARBUDS),
+        ("POWER_BANK", ProductCategory.POWER_BANK),
+        ("  Wireless_Mouse ", ProductCategory.WIRELESS_MOUSE),
+        ("KEYBOARD", ProductCategory.KEYBOARD),
+        ("bluetooth_speaker", ProductCategory.BLUETOOTH_SPEAKER),
+    ],
+)
+def test_product_category_accepts_all_five_v2_1_categories(
+    raw_category: str, expected: ProductCategory
+) -> None:
+    assert len(ProductCategory) == 5
+    tiki = TikiProduct.model_validate(_valid_tiki_product(category=raw_category))
+    retail = RetailProduct.model_validate(_valid_retail_product(category=raw_category))
+    assert tiki.category is expected
+    assert retail.category is expected
+
+
+def test_tiki_product_preserves_null_metrics_and_optional_original_price() -> None:
+    explicit_null = TikiProduct.model_validate(
         _valid_tiki_product(
+            original_price=None,
             discount_rate=None,
             quantity_sold=None,
             rating_average=None,
@@ -111,11 +132,39 @@ def test_tiki_product_coerces_null_defaulted_metrics() -> None:
             is_official_store=None,
         )
     )
-    assert product.discount_rate == 0.0
-    assert product.quantity_sold == 0
-    assert product.rating_average == 0.0
-    assert product.review_count == 0
-    assert product.is_official_store is False
+    assert explicit_null.original_price is None
+    assert explicit_null.discount_rate is None
+    assert explicit_null.quantity_sold is None
+    assert explicit_null.rating_average is None
+    assert explicit_null.review_count is None
+    assert explicit_null.is_official_store is False
+
+    omitted_payload = _valid_tiki_product()
+    for key in (
+        "original_price",
+        "discount_rate",
+        "quantity_sold",
+        "rating_average",
+        "review_count",
+        "is_official_store",
+    ):
+        omitted_payload.pop(key)
+    omitted = TikiProduct.model_validate(omitted_payload)
+    assert omitted.original_price is None
+    assert omitted.discount_rate is None
+    assert omitted.quantity_sold is None
+    assert omitted.rating_average is None
+    assert omitted.review_count is None
+    assert omitted.is_official_store is False
+
+    missing_sold_val = TikiProduct.model_validate(
+        _valid_tiki_product(quantity_sold={"text": "Chưa bán"})
+    )
+    assert missing_sold_val.quantity_sold is None
+    null_sold_val = TikiProduct.model_validate(
+        _valid_tiki_product(quantity_sold={"text": "Chưa bán", "value": None})
+    )
+    assert null_sold_val.quantity_sold is None
 
 
 def test_tiki_product_accepts_numpy_scalars_and_rejects_numpy_bool_on_numeric() -> None:
@@ -137,7 +186,15 @@ def test_tiki_product_accepts_numpy_scalars_and_rejects_numpy_bool_on_numeric() 
         is False
     )
 
-    for field in ("product_id", "price", "rating_average", "review_count", "quantity_sold"):
+    for field in (
+        "product_id",
+        "price",
+        "original_price",
+        "discount_rate",
+        "rating_average",
+        "review_count",
+        "quantity_sold",
+    ):
         for invalid_bool in (np.bool_(True), np.bool_(False)):
             with pytest.raises(ValidationError):
                 TikiProduct.model_validate(_valid_tiki_product(**{field: invalid_bool}))
@@ -204,6 +261,9 @@ def test_retail_product_valid_and_plain_url_str() -> None:
     assert product.in_stock_status is StockStatus.OUT_OF_STOCK
     assert type(product.product_url) is str
     assert type(product.model_dump()["product_url"]) is str
+
+    cellphones = RetailProduct.model_validate(_valid_retail_product(retail_source=" CellphoneS "))
+    assert cellphones.retail_source is RetailSource.CELLPHONES
 
 
 @pytest.mark.parametrize(
@@ -493,6 +553,25 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
             ("crawl_date", pa.date32()),
         ]
     )
+    tiki_product_schema = pa.schema(
+        [
+            ("product_id", pa.int64()),
+            ("spid", pa.int64()),
+            ("name", pa.string()),
+            ("brand_name", pa.string()),
+            ("category", pa.string()),
+            ("price", pa.int64()),
+            ("original_price", pa.int64()),
+            ("discount_rate", pa.float64()),
+            ("quantity_sold", pa.int64()),
+            ("rating_average", pa.float64()),
+            ("review_count", pa.int64()),
+            ("seller_id", pa.int64()),
+            ("seller_name", pa.string()),
+            ("is_official_store", pa.bool_()),
+            ("crawl_date", pa.date32()),
+        ]
+    )
 
     rev_mixed = tmp_path / "rev_day1.parquet"
     rev_null = tmp_path / "rev_day2.parquet"
@@ -556,6 +635,56 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
         ret_null,
     )
 
+    tiki_mixed = tmp_path / "tiki_day1.parquet"
+    tiki_null = tmp_path / "tiki_day2.parquet"
+    pq.write_table(
+        pa.Table.from_pylist(
+            [
+                TikiProduct.model_validate(
+                    _valid_tiki_product(
+                        product_id=1,
+                        original_price=precise_id,
+                        discount_rate=12.5,
+                        quantity_sold=precise_id,
+                        rating_average=4.5,
+                        review_count=precise_id,
+                    )
+                ).model_dump(),
+                TikiProduct.model_validate(
+                    _valid_tiki_product(
+                        product_id=2,
+                        original_price=None,
+                        discount_rate=None,
+                        quantity_sold=None,
+                        rating_average=None,
+                        review_count=None,
+                    )
+                ).model_dump(),
+            ],
+            schema=tiki_product_schema,
+        ),
+        tiki_mixed,
+    )
+    pq.write_table(
+        pa.Table.from_pylist(
+            [
+                TikiProduct.model_validate(
+                    _valid_tiki_product(
+                        product_id=3,
+                        original_price=None,
+                        discount_rate=None,
+                        quantity_sold=None,
+                        rating_average=None,
+                        review_count=None,
+                        crawl_date="2026-12-05",
+                    )
+                ).model_dump()
+            ],
+            schema=tiki_product_schema,
+        ),
+        tiki_null,
+    )
+
     con = duckdb.connect(":memory:")
     for files in ([str(rev_mixed), str(rev_null)], [str(rev_null), str(rev_mixed)]):
         col_types = {
@@ -578,3 +707,23 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
             f"SELECT retail_sku, listed_price FROM read_parquet({files!r}) ORDER BY retail_sku"
         ).fetchall()
         assert rows == [("CPS-1", precise_id), ("CPS-2", None), ("CPS-3", None)]
+
+    for files in ([str(tiki_mixed), str(tiki_null)], [str(tiki_null), str(tiki_mixed)]):
+        col_types = {
+            row[0]: row[1]
+            for row in con.execute(f"DESCRIBE SELECT * FROM read_parquet({files!r})").fetchall()
+        }
+        assert col_types["original_price"] == "BIGINT"
+        assert col_types["quantity_sold"] == "BIGINT"
+        assert col_types["review_count"] == "BIGINT"
+        assert col_types["discount_rate"] == "DOUBLE"
+        assert col_types["rating_average"] == "DOUBLE"
+        rows = con.execute(
+            "SELECT product_id, original_price, discount_rate, quantity_sold, "
+            f"rating_average, review_count FROM read_parquet({files!r}) ORDER BY product_id"
+        ).fetchall()
+        assert rows == [
+            (1, precise_id, 12.5, precise_id, 4.5, precise_id),
+            (2, None, None, None, None, None),
+            (3, None, None, None, None, None),
+        ]
