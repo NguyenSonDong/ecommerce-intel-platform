@@ -180,7 +180,7 @@ def _parse_retry_after(header_value: str | None, now: datetime | None = None) ->
     except ValueError:
         try:
             retry_dt = parsedate_to_datetime(stripped)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
         aware_retry = retry_dt.replace(tzinfo=UTC) if retry_dt.tzinfo is None else retry_dt
         ref_now = datetime.now(UTC) if now is None else now
@@ -273,28 +273,39 @@ class TikiExtractor:
         for attempt in range(retries + 1):
             try:
                 response = self._client.get(url, params=params)
-            except (httpx.TimeoutException, httpx.TransportError) as exc:
+            except httpx.RequestError as exc:
                 if attempt < retries:
                     delay = _compute_backoff(attempt)
                     logger.warning("Request error on %s (%s); retry in %.1fs", url, exc, delay)
                     self._sleep_fn(delay)
                     continue
                 if count_blocks:
-                    self._record_block(f"transport error on {url}: {exc}")
+                    self._record_block(f"request error on {url}: {exc}")
                 else:
                     logger.warning("Optional request error on %s: %s", url, exc)
                 return None
 
             status = response.status_code
             if status == 200:
-                if count_blocks:
-                    self._consecutive_blocks = 0
                 try:
                     payload = response.json()
                 except ValueError:
-                    logger.warning("Invalid JSON payload from %s", url)
+                    if count_blocks:
+                        self._record_block(f"invalid JSON payload from {url}")
+                    else:
+                        logger.warning("Invalid JSON payload from %s", url)
                     return None
-                return payload if isinstance(payload, dict) else None
+                if not isinstance(payload, dict):
+                    if count_blocks:
+                        self._record_block(
+                            f"unexpected JSON type {type(payload).__name__} from {url}"
+                        )
+                    else:
+                        logger.warning("Unexpected JSON type from %s", url)
+                    return None
+                if count_blocks:
+                    self._consecutive_blocks = 0
+                return payload
 
             if status == 429 or 500 <= status < 600:
                 if attempt < retries:
@@ -347,7 +358,8 @@ class TikiExtractor:
             count_blocks=False,
         )
         if isinstance(payload, dict):
-            seller_obj = (payload.get("data") or {}).get("seller")
+            data = payload.get("data")
+            seller_obj = data.get("seller") if isinstance(data, dict) else None
             if isinstance(seller_obj, dict) and isinstance(seller_obj.get("is_official"), bool):
                 is_official = seller_obj["is_official"]
                 self._seller_official_cache[seller_id] = is_official
@@ -363,8 +375,9 @@ class TikiExtractor:
         seen_product_ids: set[int],
     ) -> list[int]:
         category_id, url_key = CATEGORY_CONFIG[category]
-        candidate_limit = self._target_per_category + max(20, self._target_per_category // 4)
+        candidate_limit = self._target_per_category + max(40, self._target_per_category // 2)
         candidate_ids: list[int] = []
+        seen_in_listing = set(seen_product_ids)
 
         for page in range(1, MAX_LISTING_PAGES + 1):
             payload = self._get_json(
@@ -387,9 +400,9 @@ class TikiExtractor:
                 if not isinstance(item, dict):
                     continue
                 pid = _parse_positive_int(item.get("id"))
-                if pid is None or pid in seen_product_ids:
+                if pid is None or pid in seen_in_listing:
                     continue
-                seen_product_ids.add(pid)
+                seen_in_listing.add(pid)
                 candidate_ids.append(pid)
                 if len(candidate_ids) >= candidate_limit:
                     return candidate_ids
@@ -462,12 +475,16 @@ class TikiExtractor:
             original_price = raw_orig
 
         brand = detail.get("brand")
-        brand_name = brand.get("name") if isinstance(brand, dict) else detail.get("brand_name")
+        brand_name = (
+            brand.get("name")
+            if isinstance(brand, dict) and brand.get("name")
+            else detail.get("brand_name")
+        )
 
         is_official = self._is_official_store(detail, current_seller, seller_id, seller_name)
 
         record = {
-            "product_id": detail.get("id") or product_id,
+            "product_id": _parse_positive_int(detail.get("id")) or product_id,
             "spid": spid,
             "name": detail.get("name"),
             "brand_name": brand_name,
@@ -592,8 +609,14 @@ class TikiExtractor:
             for pid in candidate_ids:
                 if len(cat_products) >= self._target_per_category:
                     break
+                if pid in seen_product_ids:
+                    continue
+                seen_product_ids.add(pid)
                 product = self._fetch_product_detail(pid, category, crawl_date)
                 if product is not None:
+                    if product.product_id != pid and product.product_id in seen_product_ids:
+                        continue
+                    seen_product_ids.add(product.product_id)
                     cat_products.append(product)
 
             products.extend(cat_products)
@@ -633,8 +656,12 @@ class TikiExtractor:
 def _write_parquet_atomic(table: pa.Table, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = destination.with_suffix(".parquet.tmp")
-    pq.write_table(table, tmp_path)
-    tmp_path.replace(destination)
+    try:
+        pq.write_table(table, tmp_path)
+        tmp_path.replace(destination)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def write_bronze_parquet(
@@ -677,7 +704,7 @@ def extract_tiki(
     target_per_category: int = DEFAULT_TARGET_PER_CATEGORY,
 ) -> ExtractionResult:
     """Convenience entrypoint for programmatic and test invocations."""
-    resolved_date = crawl_date or default_crawl_date()
+    resolved_date = default_crawl_date() if crawl_date is None else crawl_date
     with TikiExtractor(
         client=client,
         transport=transport,

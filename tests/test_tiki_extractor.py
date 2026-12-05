@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -234,7 +233,8 @@ def test_two_stage_skip_reviews_dedup_edge_cases_and_parquet_duckdb_roundtrip(
     assert widget_calls == [77142, 15937]
 
     # Check Chrome-like headers and polite sleep ranges (1.5-2.5s per request, 5-8s between cats).
-    assert any("Chrome/" in h["user-agent"] for h in observed_headers)
+    assert observed_headers
+    assert all("Chrome/" in h["user-agent"] for h in observed_headers)
     assert all(h["accept-language"].startswith("vi-VN") for h in observed_headers)
     assert all(h["referer"] == "https://tiki.vn/" for h in observed_headers)
     assert any(5.0 <= s <= 8.0 for s in sleeps)
@@ -516,6 +516,222 @@ def test_cli_main_arguments_and_exit_codes(
         main(["--crawl-date", "20261205"])
     assert exc_info.value.code != 0
 
+    with pytest.raises(SystemExit) as cat_exc:
+        main(["--categories", "unknown_cat"])
+    assert cat_exc.value.code != 0
+
+    # Omitting --crawl-date defaults to today in UTC+7.
+    captured.clear()
+    monkeypatch.setattr(tiki_extractor, "extract_tiki", fake_extract_tiki)
+    assert main(["--skip-reviews"]) == 0
+    assert captured["crawl_date"] == default_crawl_date()
+    assert captured["categories"] == list(ProductCategory)
+
+
+def test_non_json_200_widget_malformed_data_and_decoding_error_handling(tmp_path: Path) -> None:
+    # 1. HTML/non-dict 200 responses must not clear consecutive blocks and must abort early.
+    detail_calls = 0
+
+    def html_block_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal detail_calls
+        if request.url.path == "/api/personalish/v1/blocks/listings":
+            return httpx.Response(
+                200, json=_listing_payload([6001, 6002, 6003, 6004], page=1, last_page=1)
+            )
+        detail_calls += 1
+        if detail_calls == 1:
+            return httpx.Response(403, text="blocked")
+        if detail_calls == 2:
+            return httpx.Response(200, text="<html>captcha</html>")
+        return httpx.Response(200, json=["unexpected-list"])
+
+    with TikiExtractor(
+        transport=httpx.MockTransport(html_block_handler),
+        sleep_fn=lambda _: None,
+        max_consecutive_blocks=3,
+    ) as extractor:
+        with pytest.raises(TikiBlockedError):
+            extractor.run(
+                crawl_date=date(2026, 12, 5),
+                categories=[ProductCategory.KEYBOARD],
+                skip_reviews=True,
+                output_dir=tmp_path,
+            )
+    assert detail_calls == 3
+
+    # 2. Malformed widget data ([] instead of dict) and original_price < price do not crash batch.
+    def edge_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            return httpx.Response(200, json=_listing_payload([601, 602], page=1, last_page=1))
+        if path == "/api/v2/products/601":
+            # original_price < price -> skipped via ValidationError without aborting batch.
+            return httpx.Response(
+                200, json=_detail_payload(601, price=900_000, original_price=500_000)
+            )
+        if path == "/api/v2/products/602":
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    602,
+                    brand={"id": 0, "name": None},
+                    brand_name="Logitech",
+                    current_seller={"id": 888, "name": "Tech Shop", "product_id": "6021"},
+                ),
+            )
+        if path == "/shopping/v2/widgets/seller":
+            return httpx.Response(200, json={"data": ["unexpected"]})
+        return httpx.Response(404)
+
+    res = extract_tiki(
+        crawl_date=date(2026, 12, 5),
+        categories=[ProductCategory.WIRELESS_MOUSE],
+        skip_reviews=True,
+        output_dir=tmp_path,
+        transport=httpx.MockTransport(edge_handler),
+        sleep_fn=lambda _: None,
+    )
+    assert [p.product_id for p in res.products] == [602]
+    assert res.products[0].brand_name == "Logitech"
+    assert res.products[0].is_official_store is False
+
+    # 3. DecodingError retries and triggers TikiBlockedError once max_consecutive_blocks reached.
+    decode_calls = 0
+
+    def decode_err_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal decode_calls
+        decode_calls += 1
+        raise httpx.DecodingError("corrupt gzip", request=request)
+
+    with TikiExtractor(
+        transport=httpx.MockTransport(decode_err_handler),
+        sleep_fn=lambda _: None,
+        max_retries=1,
+        max_consecutive_blocks=2,
+    ) as extractor:
+        with pytest.raises(TikiBlockedError):
+            extractor.run(
+                crawl_date=date(2026, 12, 5),
+                categories=[ProductCategory.KEYBOARD, ProductCategory.POWER_BANK],
+                skip_reviews=True,
+                output_dir=tmp_path,
+            )
+    assert decode_calls == 4
+
+
+def test_unvisited_candidates_and_canonical_redirect_dedup(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            cat = request.url.params["category"]
+            if cat == "1811":
+                # 801 fulfills target_per_category=1; 802 stays unvisited in category 1.
+                return httpx.Response(200, json=_listing_payload([801, 802], page=1, last_page=1))
+            if cat == "1821":
+                # 802 must still be eligible for category 2; 803 redirects to canonical id 801.
+                return httpx.Response(200, json=_listing_payload([802, 803], page=1, last_page=1))
+        if path.startswith("/api/v2/products/"):
+            pid = int(path.rsplit("/", 1)[-1])
+            canonical_id = 801 if pid == 803 else pid
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    canonical_id,
+                    current_seller={
+                        "id": 1,
+                        "name": "Tiki Trading",
+                        "product_id": str(canonical_id * 10),
+                        "is_official": True,
+                    },
+                ),
+            )
+        return httpx.Response(404)
+
+    res = extract_tiki(
+        crawl_date=date(2026, 12, 5),
+        categories=[ProductCategory.WIRELESS_EARBUDS, ProductCategory.POWER_BANK],
+        skip_reviews=True,
+        output_dir=tmp_path,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+        target_per_category=1,
+    )
+    assert [(p.category, p.product_id) for p in res.products] == [
+        (ProductCategory.WIRELESS_EARBUDS, 801),
+        (ProductCategory.POWER_BANK, 802),
+    ]
+
+
+def test_reviews_skips_zero_review_count_and_respects_per_product_cap(tmp_path: Path) -> None:
+    review_requests: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            return httpx.Response(200, json=_listing_payload([901, 902], page=1, last_page=1))
+        if path == "/api/v2/products/901":
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    901,
+                    review_count=0,
+                    current_seller={
+                        "id": 1,
+                        "name": "Tiki Trading",
+                        "product_id": "9011",
+                        "is_official": True,
+                    },
+                ),
+            )
+        if path == "/api/v2/products/902":
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    902,
+                    review_count=10,
+                    current_seller={
+                        "id": 1,
+                        "name": "Tiki Trading",
+                        "product_id": "9021",
+                        "is_official": True,
+                    },
+                ),
+            )
+        if path == "/api/v2/reviews":
+            pid = request.url.params["product_id"]
+            page = request.url.params["page"]
+            review_requests.append((pid, page))
+            base = (int(page) - 1) * 2
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        _review_payload(9100 + base + 1, 902, 9021, seller={"id": 0}),
+                        _review_payload(9100 + base + 2, 902, 9021, seller={"id": 1}),
+                    ],
+                    "paging": {"current_page": int(page), "last_page": 3},
+                },
+            )
+        return httpx.Response(404)
+
+    with TikiExtractor(
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+        max_reviews_per_product=3,
+    ) as extractor:
+        res = extractor.run(
+            crawl_date=date(2026, 12, 5),
+            categories=[ProductCategory.KEYBOARD],
+            skip_reviews=False,
+            output_dir=tmp_path,
+        )
+
+    # Product 901 had review_count=0 so /api/v2/reviews was never called for 901.
+    assert review_requests == [("902", "1"), ("902", "2")]
+    assert [r.review_id for r in res.reviews] == [9101, 9102, 9103]
+    assert res.reviews[0].seller_id is None
+    assert res.reviews[1].seller_id == 1
+
 
 def test_all_null_optional_columns_preserve_duckdb_types_across_partitions(
     tmp_path: Path,
@@ -577,7 +793,5 @@ def test_all_null_optional_columns_preserve_duckdb_types_across_partitions(
     assert col_types["review_count"] == "BIGINT"
     assert col_types["discount_rate"] == "DOUBLE"
     assert col_types["rating_average"] == "DOUBLE"
-    assert json.loads(json.dumps(con.execute(
-        f"SELECT COUNT(*) FROM read_parquet('{glob_pattern}')"
-    ).fetchone()[0])) == 2
+    assert con.execute(f"SELECT COUNT(*) FROM read_parquet('{glob_pattern}')").fetchone()[0] == 2
     assert res_null.products_path.exists() and res_full.products_path.exists()
