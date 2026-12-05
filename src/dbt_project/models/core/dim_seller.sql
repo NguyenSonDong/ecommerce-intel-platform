@@ -1,0 +1,1 @@
+-- Dimension nhà bán Tiki (seller_id, cờ official store)

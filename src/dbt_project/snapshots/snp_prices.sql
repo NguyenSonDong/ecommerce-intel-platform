@@ -1,1 +1,0 @@
--- Khung SCD Type 2 lịch sử giá
