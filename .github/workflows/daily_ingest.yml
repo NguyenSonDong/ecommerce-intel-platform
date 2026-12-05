@@ -32,15 +32,37 @@ jobs:
           pip install -r requirements-ingest.txt
 
       - name: Run Tiki extractor
-        run: python -m src.ingestion.tiki_extractor
+        run: python -m src.ingestion.tiki_extractor --skip-reviews
+
+      - name: Verify Tiki Bronze Parquet output
+        run: |
+          python - <<'PY'
+          import glob
+          import sys
+          import pyarrow.parquet as pq
+
+          files = sorted(glob.glob("data/bronze/tiki/crawl_date=*/*.parquet"))
+          if not files:
+              sys.exit("No Tiki Bronze Parquet files found.")
+
+          total_rows = 0
+          for path in files:
+              table = pq.ParquetFile(path).read()
+              print(f"{path}: {table.num_rows} rows")
+              total_rows += table.num_rows
+
+          if total_rows <= 0:
+              sys.exit(f"Expected total_rows > 0, got {total_rows}")
+          print(f"Verified {len(files)} Tiki Parquet file(s), total_rows={total_rows}")
+          PY
 
       - name: Upload Tiki bronze artifacts
         uses: actions/upload-artifact@v4
         with:
           name: bronze-tiki-${{ github.run_id }}
           path: data/bronze/tiki/**/*.parquet
-          if-no-files-found: warn
-          retention-days: 30
+          if-no-files-found: error
+          retention-days: 45
 
   ingest_retail:
     name: Extract Retail Bronze Data
@@ -66,6 +88,9 @@ jobs:
       - name: Run retail extractor
         run: python -m src.ingestion.retail_extractor
 
+      # TODO(TV2): Once retail_extractor.py is implemented, add a pyarrow.parquet
+      # row-count (> 0) verification step here, switch if-no-files-found to error,
+      # and align retention-days to 45.
       - name: Upload retail bronze artifacts
         uses: actions/upload-artifact@v4
         with:
