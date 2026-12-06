@@ -107,11 +107,11 @@ def test_tiki_product_quantity_sold_accepts_int() -> None:
         ("wireless_earbuds", ProductCategory.WIRELESS_EARBUDS),
         ("POWER_BANK", ProductCategory.POWER_BANK),
         ("  Wireless_Mouse ", ProductCategory.WIRELESS_MOUSE),
-        ("KEYBOARD", ProductCategory.KEYBOARD),
-        ("bluetooth_speaker", ProductCategory.BLUETOOTH_SPEAKER),
+        ("MECHANICAL_KEYBOARD", ProductCategory.MECHANICAL_KEYBOARD),
+        ("mini_bluetooth_speaker", ProductCategory.MINI_BLUETOOTH_SPEAKER),
     ],
 )
-def test_product_category_accepts_all_five_v2_1_categories(
+def test_product_category_accepts_all_five_v3_categories(
     raw_category: str, expected: ProductCategory
 ) -> None:
     assert len(ProductCategory) == 5
@@ -119,6 +119,11 @@ def test_product_category_accepts_all_five_v2_1_categories(
     retail = RetailProduct.model_validate(_valid_retail_product(category=raw_category))
     assert tiki.category is expected
     assert retail.category is expected
+    for legacy_category in ("keyboard", "bluetooth_speaker"):
+        with pytest.raises(ValidationError):
+            TikiProduct.model_validate(_valid_tiki_product(category=legacy_category))
+        with pytest.raises(ValidationError):
+            RetailProduct.model_validate(_valid_retail_product(category=legacy_category))
 
 
 def test_tiki_product_preserves_null_metrics_and_optional_original_price() -> None:
@@ -137,7 +142,7 @@ def test_tiki_product_preserves_null_metrics_and_optional_original_price() -> No
     assert explicit_null.quantity_sold is None
     assert explicit_null.rating_average is None
     assert explicit_null.review_count is None
-    assert explicit_null.is_official_store is False
+    assert explicit_null.is_official_store is None
 
     omitted_payload = _valid_tiki_product()
     for key in (
@@ -155,7 +160,7 @@ def test_tiki_product_preserves_null_metrics_and_optional_original_price() -> No
     assert omitted.quantity_sold is None
     assert omitted.rating_average is None
     assert omitted.review_count is None
-    assert omitted.is_official_store is False
+    assert omitted.is_official_store is None
 
     missing_sold_val = TikiProduct.model_validate(
         _valid_tiki_product(quantity_sold={"text": "Chưa bán"})
@@ -658,6 +663,7 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
                         quantity_sold=None,
                         rating_average=None,
                         review_count=None,
+                        is_official_store=None,
                     )
                 ).model_dump(),
             ],
@@ -676,6 +682,7 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
                         quantity_sold=None,
                         rating_average=None,
                         review_count=None,
+                        is_official_store=None,
                         crawl_date="2026-12-05",
                     )
                 ).model_dump()
@@ -718,12 +725,14 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
         assert col_types["review_count"] == "BIGINT"
         assert col_types["discount_rate"] == "DOUBLE"
         assert col_types["rating_average"] == "DOUBLE"
+        assert col_types["is_official_store"] == "BOOLEAN"
         rows = con.execute(
             "SELECT product_id, original_price, discount_rate, quantity_sold, "
-            f"rating_average, review_count FROM read_parquet({files!r}) ORDER BY product_id"
+            "rating_average, review_count, is_official_store "
+            f"FROM read_parquet({files!r}) ORDER BY product_id"
         ).fetchall()
         assert rows == [
-            (1, precise_id, 12.5, precise_id, 4.5, precise_id),
-            (2, None, None, None, None, None),
-            (3, None, None, None, None, None),
+            (1, precise_id, 12.5, precise_id, 4.5, precise_id, True),
+            (2, None, None, None, None, None, None),
+            (3, None, None, None, None, None, None),
         ]

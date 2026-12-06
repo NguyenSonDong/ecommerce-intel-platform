@@ -85,8 +85,8 @@ class ProductCategory(StrEnum):
     WIRELESS_EARBUDS = "wireless_earbuds"
     POWER_BANK = "power_bank"
     WIRELESS_MOUSE = "wireless_mouse"
-    KEYBOARD = "keyboard"
-    BLUETOOTH_SPEAKER = "bluetooth_speaker"
+    MECHANICAL_KEYBOARD = "mechanical_keyboard"
+    MINI_BLUETOOTH_SPEAKER = "mini_bluetooth_speaker"
 
 
 class RetailSource(StrEnum):
@@ -124,8 +124,6 @@ def _reject_bool(value: Any) -> Any:
 
 
 def _coerce_optional_bool(value: Any) -> Any:
-    if value is None:
-        return False
     return bool(value) if _is_numpy_scalar(value, "bool_") else value
 
 
@@ -273,7 +271,7 @@ class TikiProduct(_BronzeModel):
     review_count: NonNegativeInt | None = None
     seller_id: PositiveInt
     seller_name: NonEmptyStr
-    is_official_store: Annotated[bool, BeforeValidator(_coerce_optional_bool)] = False
+    is_official_store: Annotated[bool | None, BeforeValidator(_coerce_optional_bool)] = None
     crawl_date: CrawlDate
 
     @model_validator(mode="after")
