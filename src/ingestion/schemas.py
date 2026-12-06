@@ -5,7 +5,7 @@ import numbers
 import re
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AnyHttpUrl,
@@ -85,8 +85,8 @@ class ProductCategory(StrEnum):
     WIRELESS_EARBUDS = "wireless_earbuds"
     POWER_BANK = "power_bank"
     WIRELESS_MOUSE = "wireless_mouse"
-    KEYBOARD = "keyboard"
-    BLUETOOTH_SPEAKER = "bluetooth_speaker"
+    MECHANICAL_KEYBOARD = "mechanical_keyboard"
+    MINI_BLUETOOTH_SPEAKER = "mini_bluetooth_speaker"
 
 
 class RetailSource(StrEnum):
@@ -94,14 +94,6 @@ class RetailSource(StrEnum):
 
     CELLPHONES = "cellphones"
     FPTSHOP = "fptshop"
-
-
-class StockStatus(StrEnum):
-    """Normalized retail availability states."""
-
-    IN_STOCK = "in_stock"
-    OUT_OF_STOCK = "out_of_stock"
-    PRE_ORDER = "pre_order"
 
 
 def redact_pii(text: str) -> str:
@@ -124,13 +116,23 @@ def _reject_bool(value: Any) -> Any:
 
 
 def _coerce_optional_bool(value: Any) -> Any:
-    if value is None:
-        return False
     return bool(value) if _is_numpy_scalar(value, "bool_") else value
+
+
+def _require_strict_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if _is_numpy_scalar(value, "bool_"):
+        return bool(value)
+    raise ValueError("Value must be a boolean.")
 
 
 def _normalize_enum_str(value: Any) -> Any:
     return value.strip().lower() if isinstance(value, str) else value
+
+
+def _require_lower_non_empty_str(value: Any) -> str:
+    return _require_non_empty_str(value).lower()
 
 
 def _strip_to_none(value: Any) -> Any:
@@ -246,6 +248,8 @@ CrawlDate = Annotated[date, BeforeValidator(_parse_strict_date)]
 UtcDatetime = Annotated[datetime, BeforeValidator(_parse_utc_datetime)]
 HttpUrlStr = Annotated[str, BeforeValidator(_validate_http_url)]
 NormalizedCategory = Annotated[ProductCategory, BeforeValidator(_normalize_enum_str)]
+NormalizedSourceStr = Annotated[str, BeforeValidator(_require_lower_non_empty_str)]
+StrictBool = Annotated[bool, BeforeValidator(_require_strict_bool)]
 
 
 class _BronzeModel(BaseModel):
@@ -260,25 +264,30 @@ class _BronzeModel(BaseModel):
 class TikiProduct(_BronzeModel):
     """Bronze schema for a Tiki seller-level product offer."""
 
+    source: Annotated[Literal["tiki"], BeforeValidator(_normalize_enum_str)] = "tiki"
     product_id: PositiveInt
     spid: PositiveInt
     name: NonEmptyStr
     brand_name: OptionalText = None
     category: NormalizedCategory
     price: PositiveInt
-    original_price: PositiveInt | None = None
+    original_price: NonNegativeInt | None = None
     discount_rate: DiscountPercent | None = None
     quantity_sold: Annotated[NonNegativeInt | None, BeforeValidator(_parse_quantity_sold)] = None
     rating_average: RatingScore | None = None
     review_count: NonNegativeInt | None = None
     seller_id: PositiveInt
     seller_name: NonEmptyStr
-    is_official_store: Annotated[bool, BeforeValidator(_coerce_optional_bool)] = False
+    is_official_store: Annotated[bool | None, BeforeValidator(_coerce_optional_bool)] = None
     crawl_date: CrawlDate
 
     @model_validator(mode="after")
     def _check_price_consistency(self) -> Self:
-        if self.original_price is not None and self.original_price < self.price:
+        if (
+            self.original_price is not None
+            and self.original_price > 0
+            and self.original_price < self.price
+        ):
             raise ValueError("original_price must be greater than or equal to price.")
         return self
 
@@ -286,21 +295,25 @@ class TikiProduct(_BronzeModel):
 class RetailProduct(_BronzeModel):
     """Bronze schema for a retail benchmark product (CellphoneS / FPT Shop)."""
 
-    retail_source: Annotated[RetailSource, BeforeValidator(_normalize_enum_str)]
+    retail_source: NormalizedSourceStr = "cellphones"
     retail_sku: NonEmptyStr
     product_name: NonEmptyStr
     brand_name: OptionalText = None
     category: NormalizedCategory
     sale_price: PositiveInt
-    listed_price: PositiveInt | None = None
+    listed_price: NonNegativeInt | None = None
     promo_label: OptionalText = None
-    in_stock_status: Annotated[StockStatus, BeforeValidator(_normalize_enum_str)]
+    in_stock_status: StrictBool = True
     product_url: HttpUrlStr
     crawl_date: CrawlDate
 
     @model_validator(mode="after")
     def _check_price_consistency(self) -> Self:
-        if self.listed_price is not None and self.listed_price < self.sale_price:
+        if (
+            self.listed_price is not None
+            and self.listed_price > 0
+            and self.listed_price < self.sale_price
+        ):
             raise ValueError("listed_price must be greater than or equal to sale_price.")
         return self
 
@@ -319,12 +332,19 @@ class TikiReview(_BronzeModel):
     crawl_date: CrawlDate
 
 
+TikiProductSchema = TikiProduct
+TikiReviewSchema = TikiReview
+RetailProductSchema = RetailProduct
+
+
 __all__ = [
     "ProductCategory",
     "RetailProduct",
+    "RetailProductSchema",
     "RetailSource",
-    "StockStatus",
     "TikiProduct",
+    "TikiProductSchema",
     "TikiReview",
+    "TikiReviewSchema",
     "redact_pii",
 ]
