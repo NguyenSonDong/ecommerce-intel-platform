@@ -1,0 +1,1 @@
+-- Dimension sản phẩm chuẩn hóa (canonical) dùng chung giữa Tiki và chuỗi bán lẻ

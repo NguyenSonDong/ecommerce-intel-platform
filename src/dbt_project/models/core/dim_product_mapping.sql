@@ -1,0 +1,1 @@
+-- Dimension ánh xạ SKU Tiki - SKU bán lẻ từ data/mapping/dim_product_mapping.csv

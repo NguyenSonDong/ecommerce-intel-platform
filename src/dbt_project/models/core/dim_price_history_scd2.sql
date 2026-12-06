@@ -1,0 +1,1 @@
+-- Lịch sử giá SCD Type 2 (thay thế hoàn toàn snapshots/snp_prices.sql)
