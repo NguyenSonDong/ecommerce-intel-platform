@@ -1,1 +1,106 @@
 # Khai báo mô tả và test cho các model core
+version: 2
+
+models:
+  - name: dim_product_mapping
+    description: "Bảng ánh xạ SKU đa sàn đã qua rà soát thủ công."
+    columns:
+      - name: canonical_product_id
+        tests:
+          - not_null
+      - name: source
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["tiki", "cellphones", "fptshop"]
+      - name: platform_product_id
+        tests:
+          - not_null
+
+  - name: dim_canonical_product
+    description: "Danh mục sản phẩm chuẩn hóa dùng chung giữa 2 sàn."
+    columns:
+      - name: canonical_product_id
+        tests:
+          - not_null
+          - unique
+      - name: category
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - "wireless_earbuds"
+                - "power_bank"
+                - "wireless_mouse"
+                - "mechanical_keyboard"
+                - "mini_bluetooth_speaker"
+
+  - name: dim_seller
+    description: "Danh mục nhà bán trên Tiki và chuỗi bán lẻ."
+    columns:
+      - name: source
+        tests:
+          - not_null
+      - name: seller_id
+        tests:
+          - not_null
+
+  - name: fact_price_daily
+    description: "Bảng fact giá hằng ngày với khóa chính 4 cột (source, platform_product_id, seller_id, crawl_date)."
+    columns:
+      - name: source
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["tiki", "cellphones", "fptshop"]
+      - name: platform_product_id
+        tests:
+          - not_null
+      - name: seller_id
+        tests:
+          - not_null
+      - name: crawl_date
+        tests:
+          - not_null
+      - name: canonical_product_id
+        tests:
+          - relationships:
+              to: ref('dim_canonical_product')
+              field: canonical_product_id
+      - name: category
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - "wireless_earbuds"
+                - "power_bank"
+                - "wireless_mouse"
+                - "mechanical_keyboard"
+                - "mini_bluetooth_speaker"
+
+  - name: fact_reviews
+    description: "Bảng fact đánh giá khách hàng (seller_id nullable theo Bản vá #3)."
+    columns:
+      - name: review_id
+        tests:
+          - not_null
+          - unique
+      - name: canonical_product_id
+        tests:
+          - relationships:
+              to: ref('dim_canonical_product')
+              field: canonical_product_id
+
+  - name: dim_price_history_scd2
+    description: "Lịch sử biến động giá SCD Type 2 dựng bằng SQL Window Function (LAG/LEAD)."
+    columns:
+      - name: price_history_sk
+        tests:
+          - not_null
+          - unique
+      - name: valid_from
+        tests:
+          - not_null
+      - name: is_current
+        tests:
+          - not_null

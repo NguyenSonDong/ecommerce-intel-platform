@@ -1,1 +1,28 @@
 # Khung cấu hình dbt-duckdb
+name: "ecommerce_intel"
+version: "3.0.0"
+config-version: 2
+
+profile: "ecommerce_intel"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  ecommerce_intel:
+    staging:
+      +materialized: table
+    core:
+      +materialized: table
+    marts:
+      # Tạm tắt ở Giai đoạn 1 vì 3 file SQL trong models/marts/ đang là khung 1 dòng comment
+      # chờ TV1 & TV2 viết ở Giai đoạn 2 (nếu bật ngay sẽ gây lỗi Parser Error khi dbt build).
+      +enabled: false

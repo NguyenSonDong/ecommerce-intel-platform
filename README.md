@@ -74,3 +74,25 @@ try {
 ```
 
 Lưu ý lúc cào review: không truyền `--skip-reviews` (bỏ `--crawl-date` thì mặc định lấy ngày hôm nay UTC+7); mỗi đợt chạy ~30–45 phút, tối đa 50 review/SP (3 trang), bỏ qua SP có `review_count = 0` và đã che PII (email/SĐT/CCCD). Gặp 403 liên tiếp tool sẽ dừng sớm (`exit 1`), chờ lát rồi chạy lại. File lưu tại `data/bronze/tiki/crawl_date=YYYY-MM-DD/reviews.parquet` (`products.parquet` trong `_review_run` để nguyên, không copy đè vào repo); tầng sau join theo `product_id` và khử trùng theo `review_id` (không join `spid`/`seller_id` vì `seller_id` có thể `NULL`).
+
+---
+
+## Kho dữ liệu dbt + DuckDB (Giai đoạn 1 — TV3)
+
+### Yêu cầu đầu vào
+- Đã có file Parquet tại `data/bronze/tiki/crawl_date=*/{products,reviews}.parquet` và `data/bronze/retail/crawl_date=*/cellphones_products.parquet`.
+- Đã có bảng ánh xạ `data/mapping/dim_product_mapping.csv`.
+- Chi tiết toàn bộ schema, grain và kiểu dữ liệu xem tại [docs/data_contract.md](docs/data_contract.md).
+
+### Chạy build & kiểm thử dbt
+```powershell
+cd src/dbt_project
+..\..\.venv\Scripts\dbt.exe debug --profiles-dir .
+..\..\.venv\Scripts\dbt.exe build --full-refresh --profiles-dir .
+cd ../..
+```
+
+- Kho dữ liệu đầu ra lưu tại `data/warehouse/ecommerce.duckdb` gồm:
+  - **Tầng Silver (`staging`):** `stg_tiki_products`, `stg_retail_products`, `stg_reviews`.
+  - **Tầng Gold Core (`core`):** `dim_product_mapping`, `dim_canonical_product`, `dim_seller`, `fact_price_daily` (grain 4 cột), `fact_reviews`, `dim_price_history_scd2` (SCD Type 2 bằng SQL Window `LAG()`/`LEAD()`).
+- Bộ kiểm thử tự động gồm **41 bài `dbt test`** (schema tests + 5 custom SQL tests trong `src/dbt_project/tests/`).

@@ -1,1 +1,7 @@
-# Khung profile kết nối dbt-duckdb tới data/warehouse/ecommerce.duckdb
+ecommerce_intel:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../../data/warehouse/ecommerce.duckdb
+      threads: 1

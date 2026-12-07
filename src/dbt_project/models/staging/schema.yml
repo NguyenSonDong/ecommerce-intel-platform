@@ -1,1 +1,53 @@
 # Khai báo source, mô tả và test cho các model staging
+version: 2
+
+models:
+  - name: stg_tiki_products
+    description: "Dữ liệu giá sản phẩm Tiki đã làm sạch và khử trùng lặp theo ngày."
+    columns:
+      - name: platform_product_id
+        tests:
+          - not_null
+      - name: seller_id
+        tests:
+          - not_null
+      - name: category
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - "wireless_earbuds"
+                - "power_bank"
+                - "wireless_mouse"
+                - "mechanical_keyboard"
+                - "mini_bluetooth_speaker"
+
+  - name: stg_retail_products
+    description: "Dữ liệu giá sản phẩm chuỗi bán lẻ (CellphoneS/FPT Shop) đã chuẩn hóa."
+    columns:
+      - name: source
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["cellphones", "fptshop"]
+      - name: platform_product_id
+        tests:
+          - not_null
+      - name: category
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - "wireless_earbuds"
+                - "power_bank"
+                - "wireless_mouse"
+                - "mechanical_keyboard"
+                - "mini_bluetooth_speaker"
+
+  - name: stg_reviews
+    description: "Dữ liệu bình luận Tiki đã lọc rỗng và khử trùng lặp theo review_id (giữ nguyên seller_id nullable)."
+    columns:
+      - name: review_id
+        tests:
+          - not_null
+          - unique
