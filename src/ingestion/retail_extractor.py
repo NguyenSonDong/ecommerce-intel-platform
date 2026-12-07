@@ -302,7 +302,7 @@ def run_retail_extractor(
     logger.info("Combined quality report saved: %s", report_path)
     logger.info("Total combined products: %s", len(combined_df))
 
-    return all_passed and bool(written_files)
+    return bool(written_files) and (all_passed or allow_partial)
 
 
 def main():
