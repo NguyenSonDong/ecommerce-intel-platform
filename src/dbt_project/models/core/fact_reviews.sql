@@ -1,4 +1,3 @@
--- Bảng fact tổng hợp dữ liệu đánh giá sản phẩm
 -- Bảng fact tổng hợp dữ liệu đánh giá sản phẩm (giữ nguyên seller_id nullable theo Bản vá #3)
 WITH product_category_lookup AS (
     SELECT
@@ -20,8 +19,8 @@ SELECT
     r.review_created_at,
     r.crawl_date
 FROM {{ ref('stg_reviews') }} AS r
+INNER JOIN product_category_lookup AS c
+    ON r.platform_product_id = c.platform_product_id
 LEFT JOIN {{ ref('dim_product_mapping') }} AS m
     ON r.source = m.source
    AND r.platform_product_id = m.platform_product_id
-LEFT JOIN product_category_lookup AS c
-    ON r.platform_product_id = c.platform_product_id

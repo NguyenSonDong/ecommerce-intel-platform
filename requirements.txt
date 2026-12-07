@@ -17,6 +17,8 @@ dbt-duckdb>=1.8.0,<1.9.0
 # Phase 2 (BI)
 streamlit>=1.35.0,<1.42.0
 plotly>=5.22.0,<6.0.0
+ipykernel>=6.29.0,<7.0.0
+nbconvert>=7.16.0,<8.0.0
 
 # Phase 3 (ML)
 scikit-learn>=1.5.0,<1.6.0
@@ -26,6 +28,7 @@ shap>=0.45.0,<0.47.0
 statsmodels>=0.14.2,<0.15.0
 transformers>=4.41.0,<4.46.0
 torch>=2.3.0,<2.5.0
+pyvi>=0.1.1,<0.2.0
 
 # Phase 4 (RAG)
 qdrant-client>=1.9.0,<1.13.0

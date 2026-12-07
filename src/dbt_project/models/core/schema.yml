@@ -90,6 +90,16 @@ models:
           - relationships:
               to: ref('dim_canonical_product')
               field: canonical_product_id
+      - name: category
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - "wireless_earbuds"
+                - "power_bank"
+                - "wireless_mouse"
+                - "mechanical_keyboard"
+                - "mini_bluetooth_speaker"
 
   - name: dim_price_history_scd2
     description: "Lịch sử biến động giá SCD Type 2 dựng bằng SQL Window Function (LAG/LEAD)."

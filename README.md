@@ -42,7 +42,7 @@ Tao đã sửa xong GĐ1 trên nhánh PR #6 (`sua-lai-giai-doan-1-ung-voi-dac-ta
 1. **5 nhãn ngành v3 & ID Tiki:** `wireless_earbuds` (`1811`), `power_bank` (`1821`), `wireless_mouse` (`1838`), `mechanical_keyboard` (`5267`), `mini_bluetooth_speaker` (`2324`). Data `05–06/12` đã migrate hết sang nhãn v3 nên `accepted_values` bên dbt chỉ cần liệt kê đúng 5 nhãn này (máy ai còn giữ file cũ mang `keyboard`/`bluetooth_speaker` thì `CASE`-map lại ở `stg_tiki_products.sql`).
 2. **Tầng Bronze không lọc nhiễu, Silver tự lọc:** ID `5267` vẫn lẫn phím màng/giả cơ, ID `2324` vẫn lẫn soundbar/loa lớn. Soi file `2026-12-06` sau migrate có `72/400` dòng ngoài khung giá `200k–5M` (`48` dòng `< 200k`, `24` dòng `> 5M`), `7` dòng `mechanical_keyboard` chứa `"giả cơ"` trong tên, và `2` dòng `mini_bluetooth_speaker` chứa `"soundbar"` trong tên. Silver phải lọc theo tên sản phẩm và khung giá `200k–5M`.
 3. **`is_official_store` thành nullable sau PR #6:** Khi Tiki không trả cờ rõ thì code mới ghi `NULL` thay vì đoán theo tên shop. Riêng data `05–06/12` cào bằng heuristic cũ nên có `0` dòng `NULL` (ngày `06/12` có `63` dòng `is_official_store = True` với `seller_id != 1` và tên shop chứa `"official"`) và dễ dính ca đoán lệch (vd: `NIKKO Official`, `seller_id = 60182`, `product_id = 275170776` đổi `False -> True`). ML phải impute hoặc tách 3 trạng thái (`True` / `False` / `Unknown`); KPI `tiki_official_price` cần tính tới `NULL` và sai số heuristic ở 2 ngày đầu.
-4. **Chốt cho TV2 (`RetailProduct`):** `in_stock_status` dùng enum chuỗi (`in_stock` / `out_of_stock` / `pre_order`), `listed_price <= 0` đổi thành `None`, `category` dùng đúng 5 nhãn v3, `retail_source` là `cellphones` hoặc `fptshop`.
+4. **Chốt cho TV2 (`RetailProduct`):** `in_stock_status` dùng kiểu `bool` (`True`/`False`, khớp `StrictBool` trong `schemas.py`), `listed_price <= 0` đổi thành `None`, `category` dùng đúng 5 nhãn v3, `retail_source` là `cellphones` hoặc `fptshop`.
 5. **Chốt cho TV3 (`fact_price_daily` & lấy file Parquet):** Khóa chính `fact_price_daily` là `(source, product_id, seller_id, crawl_date)`. File `.parquet` bị gitignore nên lấy `05–06/12` bằng cách giải nén `bronze_tiki_2026-12-05_06_v3.zip` thẳng vào thư mục gốc repo (ra đúng `data/bronze/tiki/crawl_date=*/products.parquet`); các ngày sau tải từ Actions bằng `gh run download <run_id> -n bronze-tiki-<run_id> -D data/bronze/tiki` (artifact giữ 45 ngày).
 6. **Merge PR #6 trước 08:17 sáng 07/12:** Nhớ merge vào `main` trước giờ cron chạy để ngày mai tự xuất đúng 5 nhãn v3.
 
@@ -80,7 +80,7 @@ Lưu ý lúc cào review: không truyền `--skip-reviews` (bỏ `--crawl-date` 
 ## Kho dữ liệu dbt + DuckDB (Giai đoạn 1 — TV3)
 
 ### Yêu cầu đầu vào
-- Đã có file Parquet tại `data/bronze/tiki/crawl_date=*/{products,reviews}.parquet` và `data/bronze/retail/crawl_date=*/cellphones_products.parquet`.
+- Đã có file Parquet tại `data/bronze/tiki/crawl_date=*/{products,reviews}.parquet` và `data/bronze/retail/crawl_date=*/retail_product*.parquet`.
 - Đã có bảng ánh xạ `data/mapping/dim_product_mapping.csv`.
 - Chi tiết toàn bộ schema, grain và kiểu dữ liệu xem tại [docs/data_contract.md](docs/data_contract.md).
 
@@ -95,4 +95,4 @@ cd ../..
 - Kho dữ liệu đầu ra lưu tại `data/warehouse/ecommerce.duckdb` gồm:
   - **Tầng Silver (`staging`):** `stg_tiki_products`, `stg_retail_products`, `stg_reviews`.
   - **Tầng Gold Core (`core`):** `dim_product_mapping`, `dim_canonical_product`, `dim_seller`, `fact_price_daily` (grain 4 cột), `fact_reviews`, `dim_price_history_scd2` (SCD Type 2 bằng SQL Window `LAG()`/`LEAD()`).
-- Bộ kiểm thử tự động gồm **41 bài `dbt test`** (schema tests + 5 custom SQL tests trong `src/dbt_project/tests/`).
+- Bộ kiểm thử tự động gồm **43 bài `dbt test`** (schema tests + 5 custom SQL tests trong `src/dbt_project/tests/`).
