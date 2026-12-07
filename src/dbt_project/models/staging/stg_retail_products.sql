@@ -1,5 +1,4 @@
 -- Model staging chuẩn hóa dữ liệu sản phẩm từ chuỗi bán lẻ
--- Model staging chuẩn hóa dữ liệu sản phẩm từ chuỗi bán lẻ
 WITH raw_retail AS (
     SELECT
         retail_source,
@@ -8,38 +7,47 @@ WITH raw_retail AS (
         brand_name,
         category,
         sale_price,
-        listed_price,
+        TRY_CAST(listed_price AS BIGINT) AS listed_price,
         promo_label,
         in_stock_status,
         product_url,
-        CAST(crawl_date AS DATE) AS crawl_date
-    FROM read_parquet('../../data/bronze/retail/*/cellphones_products.parquet', hive_partitioning = true)
+        TRY_CAST(crawl_date AS DATE) AS crawl_date
+    FROM read_parquet(
+        '../../data/bronze/retail/*/retail_product*.parquet',
+        hive_partitioning = true,
+        union_by_name = true
+    )
 ),
 
 deduplicated AS (
     SELECT
         *,
         ROW_NUMBER() OVER (
-            PARTITION BY retail_source, retail_sku, crawl_date
+            PARTITION BY LOWER(TRIM(retail_source)), retail_sku, crawl_date
             ORDER BY sale_price ASC
         ) AS rn
     FROM raw_retail
     WHERE sale_price > 0
+      AND crawl_date IS NOT NULL
 )
 
 SELECT
     CAST(LOWER(TRIM(retail_source)) AS VARCHAR) AS source,
     CAST(retail_sku AS VARCHAR) AS platform_product_id,
     CAST(NULL AS VARCHAR) AS spid,
-    'cellphones_official'::VARCHAR AS seller_id,
-    'CellphoneS Official'::VARCHAR AS seller_name,
+    CAST(LOWER(TRIM(retail_source)) || '_official' AS VARCHAR) AS seller_id,
+    CASE
+        WHEN LOWER(TRIM(retail_source)) = 'cellphones' THEN 'CellphoneS Official'
+        WHEN LOWER(TRIM(retail_source)) = 'fptshop' THEN 'FPT Shop Official'
+        ELSE CAST(TRIM(retail_source) || ' Official' AS VARCHAR)
+    END AS seller_name,
     CAST(product_name AS VARCHAR) AS product_name,
     CAST(NULLIF(TRIM(brand_name), '') AS VARCHAR) AS brand_name,
     CAST(LOWER(TRIM(category)) AS VARCHAR) AS category,
     CAST(sale_price AS BIGINT) AS price,
     CASE
         WHEN listed_price IS NOT NULL AND listed_price <= 0 THEN NULL
-        ELSE CAST(listed_price AS BIGINT)
+        ELSE listed_price
     END AS original_price,
     CASE
         WHEN listed_price IS NOT NULL AND listed_price > 0 AND listed_price >= sale_price

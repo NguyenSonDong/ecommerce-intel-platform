@@ -28,7 +28,7 @@ Hệ thống chỉ thu thập và xử lý đúng **5 ngành hàng phụ kiện 
 ### Vị trí lưu trữ Parquet (Hive Partitioning, nén Snappy)
 - **Tiki Products:** `data/bronze/tiki/crawl_date=YYYY-MM-DD/products.parquet`
 - **Tiki Reviews:** `data/bronze/tiki/crawl_date=YYYY-MM-DD/reviews.parquet`
-- **Retail Products:** `data/bronze/retail/crawl_date=YYYY-MM-DD/cellphones_products.parquet`
+- **Retail Products:** `data/bronze/retail/crawl_date=YYYY-MM-DD/retail_product.parquet` *(glob đọc tại Silver: `retail_product*.parquet`)*
 - **SKU Mapping (TV2 chốt tay):** `data/mapping/dim_product_mapping.csv`
   - Cột: `canonical_product_id`, `source`, `platform_product_id`, `canonical_name`, `category`, `brand_name`, `match_confidence`, `verified_by`.
 
@@ -41,7 +41,7 @@ Materialization: `table` (lưu trực tiếp trong `data/warehouse/ecommerce.duc
 | Tên bảng | Tệp SQL | Khóa chính (Grain) | Quy tắc biến đổi chính |
 | :--- | :--- | :--- | :--- |
 | `stg_tiki_products` | `models/staging/stg_tiki_products.sql` | `(platform_product_id, seller_id, crawl_date)` | Đọc `read_parquet('../../data/bronze/tiki/*/products.parquet', hive_partitioning=true)`. Lọc giá `200.000–5.000.000`, loại nhiễu `"giả cơ"` / `"soundbar"`, khử trùng bằng `ROW_NUMBER()`, đổi `rating_average = 0.0 -> NULL` khi `review_count = 0`. |
-| `stg_retail_products` | `models/staging/stg_retail_products.sql` | `(source, platform_product_id, crawl_date)` | Đọc `read_parquet('../../data/bronze/retail/*/cellphones_products.parquet', hive_partitioning=true)`. Chuẩn hóa `source = retail_source`, `platform_product_id = retail_sku`, `seller_id = 'cellphones_official'`, `is_official_store = TRUE`, `price = sale_price`, `original_price = listed_price`. |
+| `stg_retail_products` | `models/staging/stg_retail_products.sql` | `(source, platform_product_id, crawl_date)` | Đọc `read_parquet('../../data/bronze/retail/*/retail_product*.parquet', hive_partitioning=true, union_by_name=true)`. Chuẩn hóa `source = LOWER(TRIM(retail_source))`, `platform_product_id = retail_sku`, `seller_id = source || '_official'`, `is_official_store = TRUE`, `price = sale_price`, `original_price = TRY_CAST(listed_price AS BIGINT)`. |
 | `stg_reviews` | `models/staging/stg_reviews.sql` | `(review_id)` | Đọc `read_parquet('../../data/bronze/tiki/*/reviews.parquet', hive_partitioning=true)`. Lọc bỏ `review_content` rỗng, khử trùng theo `review_id` lấy `crawl_date DESC`, giữ nguyên `seller_id` nullable (**Bản vá #3**). |
 
 ---
