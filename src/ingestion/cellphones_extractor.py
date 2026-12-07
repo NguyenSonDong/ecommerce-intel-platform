@@ -9,8 +9,10 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from datetime import datetime
 from pathlib import Path
@@ -108,6 +110,7 @@ HEADERS = {
 }
 
 TIMEOUT = 25
+MAX_WORKERS = 4
 DEFAULT_DEBUG_DIR = Path("data/debug/retail_extractor")
 MIN_PRODUCTS_PER_CATEGORY = 5
 
@@ -625,11 +628,19 @@ LOAD_MORE_LOCATOR = '[data-crawler-load-more="1"]'
 
 def new_listing_page(browser):
     """Open a page that looks like a normal Vietnamese desktop Chrome."""
-    return browser.new_page(
+    page = browser.new_page(
         user_agent=HEADERS["User-Agent"],
         locale="vi-VN",
         viewport={"width": 1440, "height": 900},
     )
+    # Skip heavy media/fonts to speed up listing rendering without affecting DOM/JS.
+    page.route(
+        "**/*",
+        lambda route: route.abort()
+        if route.request.resource_type in ("image", "media", "font")
+        else route.continue_(),
+    )
+    return page
 
 
 def get_listing_product_urls(page, category):
@@ -804,12 +815,14 @@ def crawl_category_with_browser(browser, category_url, category, limit, delay, d
                 logger.warning("Browser listing response HTTP %s: %s", response.status, current_url)
                 break
             try:
-                page.wait_for_load_state("networkidle", timeout=12000)
+                page.locator("div.product-item a.product__link, a.product__link").first.wait_for(
+                    state="attached", timeout=10000
+                )
             except Exception:
                 pass
-            page.wait_for_timeout(1500)
+            page.wait_for_timeout(400)
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            page.wait_for_timeout(700)
+            page.wait_for_timeout(400)
 
             page_urls, clicks = load_all_listing_products(page, category, limit, delay)
 
@@ -1100,16 +1113,16 @@ def extract_stock_status(soup, product):
 
 
 def extract_original_retail_sku(soup, product, product_url):
-    """Extract CellphoneS's underlying SKU or numeric product_id before prefixing."""
+    """Extract CellphoneS's numeric product_id/SKU, or an 8-digit deterministic hash."""
     slug = extract_slug(product_url)
     for key in ("sku", "mpn", "productID"):
         candidate = clean_text((product or {}).get(key))
-        if candidate and candidate.casefold() != slug.casefold():
+        if candidate and candidate.isdigit():
             return candidate
 
     raw_html = str(soup)
     # CellphoneS Next.js payload stores the real numeric product_id even when
-    # JSON-LD "sku" is just a copy of the URL slug.
+    # JSON-LD "sku" is a full or truncated URL slug.
     for pattern in (
         r'\\?"general\\?"\s*:\s*\{\s*\\?"product_id\\?"\s*:\s*(\d+)',
         r'\\?"product_id\\?"\s*:\s*(\d+)',
@@ -1139,13 +1152,17 @@ def extract_retail_sku(soup, product, product_url):
     return f"CPS{original_sku}"
 
 
+_NEEDS_BROWSER_FALLBACK = object()
+
+
 def extract_one_product(
     client,
     product_url,
     category,
     browser=None,
     debug_dir=None,
-    rejection_callback=None
+    rejection_callback=None,
+    defer_browser_fallback=False,
 ):
     """Extract one product detail page into the 11-field schema."""
     def reject(reason):
@@ -1171,6 +1188,8 @@ def extract_one_product(
             page.close()
 
     if not html:
+        if defer_browser_fallback:
+            return _NEEDS_BROWSER_FALLBACK
         return reject("detail_fetch_failed")
 
     soup = BeautifulSoup(html, "lxml")
@@ -1195,6 +1214,8 @@ def extract_one_product(
             page.close()
 
     if not product:
+        if defer_browser_fallback:
+            return _NEEDS_BROWSER_FALLBACK
         return reject("missing_product_jsonld")
 
     product_name = extract_product_name(
@@ -1369,15 +1390,25 @@ def run_extractor(
     min_products_per_category=MIN_PRODUCTS_PER_CATEGORY,
     debug_dir=DEFAULT_DEBUG_DIR,
     allow_partial=False,
+    max_workers=MAX_WORKERS,
 ):
+    if max_workers < 1:
+        raise ValueError("max_workers must be at least 1")
+
     all_records = []
     category_report = {}
     debug_dir.mkdir(parents=True, exist_ok=True)
 
+    http_limits = httpx.Limits(
+        max_connections=max_workers,
+        max_keepalive_connections=max_workers,
+    )
+
     with httpx.Client(
         headers=HEADERS,
         timeout=TIMEOUT,
-        follow_redirects=True
+        follow_redirects=True,
+        limits=http_limits,
     ) as client:
         if sync_playwright is None:
             raise RuntimeError(
@@ -1440,41 +1471,78 @@ def run_extractor(
                 category
             )
 
-            for index, product_url in enumerate(
-                product_urls,
-                start=1
-            ):
+            cat_debug_dir = debug_dir / category_slug(category)
+            results_by_url = {}
+            deferred_urls = []
+            rejection_lock = threading.Lock()
+
+            def record_rejection(reason, url):
+                with rejection_lock:
+                    rejection_counts.update([reason])
+                    rejected_products.append({"url": url, "reason": reason})
+
+            worker_count = max(1, min(max_workers, len(product_urls))) if product_urls else 1
+            with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                future_to_url = {
+                    executor.submit(
+                        extract_one_product,
+                        client=client,
+                        product_url=product_url,
+                        category=category,
+                        browser=None,
+                        debug_dir=cat_debug_dir,
+                        rejection_callback=record_rejection,
+                        defer_browser_fallback=browser is not None,
+                    ): product_url
+                    for product_url in product_urls
+                }
+                for future in as_completed(future_to_url):
+                    product_url = future_to_url[future]
+                    try:
+                        result = future.result()
+                    except Exception as exc:
+                        logger.warning("Worker error for %s: %s", product_url, exc)
+                        record_rejection("worker_exception", product_url)
+                        result = None
+                    if result is _NEEDS_BROWSER_FALLBACK:
+                        deferred_urls.append(product_url)
+                    else:
+                        results_by_url[product_url] = result
+
+            if deferred_urls and browser is not None:
                 logger.info(
-                    "[%s/%s] Extracting: %s",
+                    "Running Playwright fallback for %s/%s products in %s",
+                    len(deferred_urls),
+                    len(product_urls),
+                    category,
+                )
+                for product_url in deferred_urls:
+                    results_by_url[product_url] = extract_one_product(
+                        client=client,
+                        product_url=product_url,
+                        category=category,
+                        browser=browser,
+                        debug_dir=cat_debug_dir,
+                        rejection_callback=record_rejection,
+                        defer_browser_fallback=False,
+                    )
+
+            for index, product_url in enumerate(product_urls, start=1):
+                logger.info(
+                    "[%s/%s] Processed: %s",
                     index,
                     len(product_urls),
-                    product_url
+                    product_url,
                 )
-
-                record = extract_one_product(
-                    client=client,
-                    product_url=product_url,
-                    category=category,
-                    browser=browser,
-                    debug_dir=debug_dir / category_slug(category),
-                    rejection_callback=lambda reason, url: (
-                        rejection_counts.update([reason]),
-                        rejected_products.append({"url": url, "reason": reason})
-                    )
-                )
-
+                record = results_by_url.get(product_url)
                 if record and validate_record(record):
                     all_records.append(record)
                     category_report[category]["products_extracted"] += 1
-
                 else:
                     category_report[category]["products_rejected_or_failed"] += 1
                     if record:
                         logger.warning("Record failed schema validation: %s", product_url)
-                        rejection_counts.update(["schema_validation_failed"])
-                        rejected_products.append({"url": product_url, "reason": "schema_validation_failed"})
-
-                time.sleep(delay)
+                        record_rejection("schema_validation_failed", product_url)
 
             category_report[category]["rejection_reasons"] = dict(rejection_counts)
             category_report[category]["rejected_products"] = rejected_products
@@ -1568,6 +1636,13 @@ def main():
     )
 
     parser.add_argument(
+        "--workers",
+        type=int,
+        default=MAX_WORKERS,
+        help="Number of concurrent product HTTP workers (default: 4).",
+    )
+
+    parser.add_argument(
         "--output-dir",
         type=Path,
         default=DEFAULT_OUTPUT_DIR
@@ -1610,6 +1685,9 @@ def main():
     if args.min_products_per_category <= 0:
         parser.error("--min-products-per-category must be positive")
 
+    if args.workers < 1:
+        parser.error("--workers must be at least 1")
+
     success = run_extractor(
         limit_per_category=args.limit_per_category or None,
         delay=args.delay,
@@ -1618,6 +1696,7 @@ def main():
         min_products_per_category=args.min_products_per_category,
         debug_dir=args.debug_dir,
         allow_partial=args.allow_partial,
+        max_workers=args.workers,
     )
     if not success:
         raise SystemExit(2)
