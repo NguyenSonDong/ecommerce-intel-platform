@@ -82,6 +82,7 @@ CANDIDATE_COLUMNS: list[str] = [
 
 _NON_ALNUM_RE = re.compile(r"[^\w\s]", flags=re.UNICODE)
 _WHITESPACE_RE = re.compile(r"\s+")
+_HYPHEN_TOKEN_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)+")
 _BOILERPLATE_RE = re.compile(
     r"(?:"
     r"bảo\s+hành\s+\d+\s+tháng(?:\s+1\s+đổi\s+1)?"
@@ -92,6 +93,19 @@ _BOILERPLATE_RE = re.compile(
     r"|nhập\s+khẩu"
     r"|giaphucstore"
     r")",
+    flags=re.IGNORECASE,
+)
+_FEATURE_PHRASES_RE = re.compile(
+    r"(?:"
+    r"không\s+dây\s+sạc(?=\s|$)"
+    r"|(?:tích\s+hợp|đính\s+kèm|kèm(?:\s+theo)?)\s+(?:\d+\s+)?dây\s+sạc"
+    r"|\d+\s+dây\s+sạc\s+tích\s+hợp"
+    r"|đệm\s+tai\s+(?:siêu\s+êm|êm\s+ái|mềm|thoáng)"
+    r")",
+    flags=re.IGNORECASE,
+)
+_MAIN_KEYBOARD_KEYCAP_RE = re.compile(
+    r"^\s*bàn\s+phím\s+(?:cơ|gaming|không\s+dây)",
     flags=re.IGNORECASE,
 )
 _GENERIC_BRAND_TOKENS = frozenset({"chính", "hãng", "official", "việt", "nam", "vietnam", "store"})
@@ -105,6 +119,91 @@ _SPEC_TOKEN_RE = re.compile(
     r"|v?\d+d|3d|2d"
     r")$"
 )
+_CONN_NOISE_TOKENS = frozenset(
+    {
+        "không",
+        "dây",
+        "bluetooth",
+        "wireless",
+        "true",
+        "tws",
+        "gaming",
+        "chống",
+        "ồn",
+        "chuột",
+        "tai",
+        "nghe",
+        "loa",
+        "bàn",
+        "phím",
+        "cơ",
+        "có",
+        "pin",
+        "sạc",
+        "dự",
+        "phòng",
+        "di",
+        "động",
+        "công",
+        "thái",
+        "học",
+        "chụp",
+        "hỗ",
+        "trợ",
+        "siêu",
+        "nhỏ",
+        "gọn",
+        "nhanh",
+        "tích",
+        "hợp",
+        "cáp",
+        "type",
+        "kèm",
+        "màn",
+        "hình",
+        "led",
+        "silent",
+        "ergonomic",
+    }
+)
+_CORE_CATEGORY_PHRASES_RE = re.compile(
+    r"\b(?:"
+    r"tai\s+nghe\s+(?:chụp\s+tai|nhét\s+tai|không\s+dây|bluetooth|true\s+wireless|tws)"
+    r"|tai\s+nghe"
+    r"|loa\s+(?:di\s+động|vi\s+tính|bluetooth)"
+    r"|pin\s+sạc\s+dự\s+phòng|sạc\s+dự\s+phòng|pin\s+dự\s+phòng|power\s+bank"
+    r"|chuột\s+(?:công\s+thái\s+học|máy\s+tính|chơi\s+game|gaming|không\s+dây|wireless|bluetooth)"
+    r"|chuột"
+    r"|bàn\s+phím\s+(?:chơi\s+game|game\s+cơ\s+học|cơ\s+gaming|cơ|gaming|không\s+dây|có\s+dây)"
+    r"|bàn\s+phím"
+    r"|true\s+wireless|wireless|bluetooth|tws|không\s+dây|có\s+dây|chống\s+ồn|silent"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+_MAH_RE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*mah\b", flags=re.IGNORECASE)
+_WATT_RE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*w\b", flags=re.IGNORECASE)
+_STRIP_NUMERIC_CONTEXT_RE = re.compile(
+    r"(?:"
+    r"(?:bluetooth|bt|pd|qc|usb|version|ver)\s*\d+(?:\.\d+)?"
+    r"|\b\d+(?:[.,]\d+)?\s*"
+    r"(?:mah|wh|w|v|a|hz|khz|db|mm|cm|m|g|kg|hr|h|inch|tháng|năm|giờ|lớp|mức|nút|phím|cổng|thiết\s*bị|đổi)\b"
+    r"|\bđổi\s*\d+\b"
+    r"|\b(?:202[0-9]|19\d{2})\b"
+    r")",
+    flags=re.IGNORECASE,
+)
+_VERSION_QUALIFIERS = frozenset(
+    {"v2", "v3", "v4", "lite", "mini", "pro", "plus", "ultra", "max", "ghost", "active", "play"}
+)
+_OVER_EAR_RE = re.compile(
+    r"\b(?:chụp\s+tai|over[\s-]?ear|on[\s-]?ear)\b",
+    flags=re.IGNORECASE,
+)
+_IN_EAR_RE = re.compile(
+    r"\b(?:true\s+wireless|tws|in[\s-]?ear|open[\s-]?ear|nhét\s+tai)\b",
+    flags=re.IGNORECASE,
+)
+_WIRELESS_PB_RE = re.compile(r"\b(?:không\s+dây|magsafe|qi2?)\b", flags=re.IGNORECASE)
 
 
 def normalize_text(text: str | None) -> str:
@@ -122,6 +221,105 @@ def clean_product_name(name: str | None) -> str:
     without_boilerplate = _BOILERPLATE_RE.sub(" ", normalized)
     cleaned = _NON_ALNUM_RE.sub(" ", without_boilerplate.replace("_", " "))
     return _WHITESPACE_RE.sub(" ", cleaned).strip()
+
+
+def canonical_model_signature(category: str | None, name: str | None) -> tuple[str, str]:
+    """Build a model-level deduplication key ignoring generic category/connection words."""
+    cat_key = normalize_text(category)
+    tokens = [tok for tok in clean_product_name(name).split() if tok not in _CONN_NOISE_TOKENS]
+    return cat_key, " ".join(tokens)
+
+
+def core_model_name(name: str | None) -> str:
+    """Strip category/connection boilerplate to keep brand and model terms for scoring."""
+    normalized = normalize_text(name)
+    if not normalized:
+        return ""
+    stripped = _BOILERPLATE_RE.sub(" ", normalized)
+    stripped = _CORE_CATEGORY_PHRASES_RE.sub(" ", stripped)
+    cleaned = _NON_ALNUM_RE.sub(" ", stripped.replace("_", " "))
+    return _WHITESPACE_RE.sub(" ", cleaned).strip()
+
+
+def _parse_numeric_values(pattern: re.Pattern[str], text: str) -> set[float]:
+    values: set[float] = set()
+    for raw in pattern.findall(text):
+        is_thousands = bool(re.fullmatch(r"\d+\.\d{3}", raw))
+        normalized = raw.replace(".", "") if is_thousands else raw.replace(",", ".")
+        try:
+            values.add(float(normalized))
+        except ValueError:
+            continue
+    return values
+
+
+def _extract_version_numbers(name: str | None) -> set[int]:
+    """Extract standalone version numbers (1..30) while ignoring spec units and years."""
+    normalized = normalize_text(name)
+    if not normalized:
+        return set()
+    without_specs = _STRIP_NUMERIC_CONTEXT_RE.sub(" ", normalized)
+    without_specs = _BOILERPLATE_RE.sub(" ", without_specs)
+    nums: set[int] = set()
+    for match in re.findall(r"(?<![a-z0-9])\d{1,2}(?![a-z0-9])", without_specs):
+        val = int(match)
+        if 1 <= val <= 30:
+            nums.add(val)
+    for roman in re.findall(r"\b(ii|iii|iv)\b", without_specs):
+        nums.add({"ii": 2, "iii": 3, "iv": 4}[roman])
+    return nums
+
+
+def version_and_variant_compatible(name_a: str | None, name_b: str | None) -> bool:
+    """Reject pairs whose version numbers or explicit model qualifiers (v2/lite/pro) conflict."""
+    nums_a = _extract_version_numbers(name_a)
+    nums_b = _extract_version_numbers(name_b)
+    if nums_a and nums_b and not (nums_a & nums_b):
+        return False
+
+    tokens_a = set(clean_product_name(name_a).split())
+    tokens_b = set(clean_product_name(name_b).split())
+    qual_a = tokens_a & _VERSION_QUALIFIERS
+    qual_b = tokens_b & _VERSION_QUALIFIERS
+    if qual_a != qual_b:
+        return False
+    return True
+
+
+def specs_compatible(category: str | None, name_a: str | None, name_b: str | None) -> bool:
+    """Validate category-specific hardware specs such as mAh/W and headphone form factor."""
+    cat = normalize_text(category)
+    text_a = normalize_text(name_a)
+    text_b = normalize_text(name_b)
+
+    if cat == "power_bank":
+        mah_a = _parse_numeric_values(_MAH_RE, text_a)
+        mah_b = _parse_numeric_values(_MAH_RE, text_b)
+        if mah_a and mah_b and not (mah_a & mah_b):
+            return False
+
+        watt_a = _parse_numeric_values(_WATT_RE, text_a)
+        watt_b = _parse_numeric_values(_WATT_RE, text_b)
+        if watt_a and watt_b:
+            best_ratio = max(
+                min(wa, wb) / max(wa, wb)
+                for wa in watt_a
+                for wb in watt_b
+                if max(wa, wb) > 0
+            )
+            if best_ratio < 0.8:
+                return False
+
+        if bool(_WIRELESS_PB_RE.search(text_a)) != bool(_WIRELESS_PB_RE.search(text_b)):
+            return False
+
+    if cat == "wireless_earbuds":
+        over_a, in_a = bool(_OVER_EAR_RE.search(text_a)), bool(_IN_EAR_RE.search(text_a))
+        over_b, in_b = bool(_OVER_EAR_RE.search(text_b)), bool(_IN_EAR_RE.search(text_b))
+        if (over_a and in_b and not over_b) or (over_b and in_a and not over_a):
+            return False
+
+    return True
 
 
 def normalize_brand_tokens(brand: str | None) -> set[str]:
@@ -147,13 +345,25 @@ def brands_compatible(brand_a: str | None, brand_b: str | None) -> bool:
 
 
 def extract_model_tokens(name: str | None) -> set[str]:
-    """Extract alphanumeric model codes (e.g. wf-c510 -> wfc510, a1664, g512)."""
-    normalized = clean_product_name(name)
+    """Extract alphanumeric model codes including collapsed hyphen forms (WF-C510 -> wfc510)."""
+    normalized = normalize_text(name)
     if not normalized:
         return set()
-    # Check both spaced tokens and hyphen/space-collapsed pairs like "wf c510" -> "c510".
-    tokens = set(_MODEL_TOKEN_RE.findall(normalized))
-    return {tok for tok in tokens if not _SPEC_TOKEN_RE.fullmatch(tok)}
+
+    without_boilerplate = _BOILERPLATE_RE.sub(" ", normalized)
+    collapsed_hyphen_tokens: set[str] = set()
+    for hyphenated in _HYPHEN_TOKEN_RE.findall(without_boilerplate):
+        collapsed = hyphenated.replace("-", "")
+        if _MODEL_TOKEN_RE.fullmatch(collapsed) and not _SPEC_TOKEN_RE.fullmatch(collapsed):
+            collapsed_hyphen_tokens.add(collapsed)
+
+    cleaned = clean_product_name(name)
+    spaced_tokens = {
+        tok
+        for tok in _MODEL_TOKEN_RE.findall(cleaned)
+        if not _SPEC_TOKEN_RE.fullmatch(tok)
+    }
+    return spaced_tokens | collapsed_hyphen_tokens
 
 
 def model_codes_compatible(name_a: str | None, name_b: str | None) -> bool:
@@ -169,11 +379,21 @@ def has_negative_keyword(
     name: str | None,
     keywords: Iterable[str] = NEGATIVE_KEYWORDS,
 ) -> bool:
-    """Return True if the product name contains any excluded accessory/used keyword."""
+    """Return True if the product name indicates an excluded accessory or used item."""
     lowered = normalize_text(name)
     if not lowered:
         return True
-    return any(keyword in lowered for keyword in keywords)
+
+    sanitized = _FEATURE_PHRASES_RE.sub(" ", lowered)
+    sanitized = _WHITESPACE_RE.sub(" ", sanitized).strip()
+
+    is_main_keyboard = bool(_MAIN_KEYBOARD_KEYCAP_RE.match(sanitized)) and "giả cơ" not in sanitized
+    for keyword in keywords:
+        if keyword == "keycap" and is_main_keyboard:
+            continue
+        if re.search(rf"(?<![^\W_]){re.escape(keyword)}(?![^\W_])", sanitized):
+            return True
+    return False
 
 
 def passes_negative_filter(
@@ -316,6 +536,8 @@ def find_match_candidates(
 
     tiki_clean["_clean_name"] = tiki_clean["name"].map(clean_product_name)
     retail_clean["_clean_name"] = retail_clean["product_name"].map(clean_product_name)
+    tiki_clean["_core_name"] = tiki_clean["name"].map(core_model_name)
+    retail_clean["_core_name"] = retail_clean["product_name"].map(core_model_name)
 
     tiki_by_cat = {
         cat: group.to_dict("records")
@@ -350,6 +572,17 @@ def find_match_candidates(
                 retail_row["product_name"],
             ):
                 continue
+            if enforce_model_code_match and not version_and_variant_compatible(
+                tiki_row["name"],
+                retail_row["product_name"],
+            ):
+                continue
+            if not specs_compatible(
+                category,
+                tiki_row["name"],
+                retail_row["product_name"],
+            ):
+                continue
 
             score = float(
                 fuzz.token_set_ratio(
@@ -359,6 +592,13 @@ def find_match_candidates(
             )
             if score < min_fuzzy_score:
                 continue
+
+            core_tiki = str(tiki_row["_core_name"])
+            core_retail = str(retail_row["_core_name"])
+            if core_tiki and core_retail:
+                core_score = float(fuzz.token_set_ratio(core_tiki, core_retail))
+                if core_score < min_fuzzy_score:
+                    continue
 
             sort_score = float(
                 fuzz.token_sort_ratio(
@@ -401,7 +641,7 @@ def find_match_candidates(
     )
 
     if one_to_one:
-        selected: list[dict[str, object]] = []
+        matched: list[dict[str, object]] = []
         used_tiki_ids: set[str] = set()
         used_retail_skus: set[str] = set()
         for item in raw_matches:
@@ -411,6 +651,19 @@ def find_match_candidates(
                 continue
             used_tiki_ids.add(tiki_id)
             used_retail_skus.add(retail_key)
+            matched.append(item)
+
+        selected: list[dict[str, object]] = []
+        used_model_keys: set[tuple[str, str]] = set()
+        for item in matched:
+            model_key = canonical_model_signature(
+                str(item["category"]),
+                str(item["canonical_name"]),
+            )
+            if model_key[1] and model_key in used_model_keys:
+                continue
+            if model_key[1]:
+                used_model_keys.add(model_key)
             selected.append(item)
     else:
         selected = raw_matches
@@ -522,7 +775,6 @@ def run_matcher(
         candidates_out,
     )
     return candidates_df
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(
