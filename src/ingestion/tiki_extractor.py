@@ -47,8 +47,8 @@ CATEGORY_CONFIG: dict[ProductCategory, tuple[int, str]] = {
     ProductCategory.WIRELESS_EARBUDS: (1811, "tai-nghe-bluetooth"),
     ProductCategory.POWER_BANK: (1821, "pin-sac-du-phong"),
     ProductCategory.WIRELESS_MOUSE: (1838, "chuot-van-phong-khong-day"),
-    ProductCategory.KEYBOARD: (5267, "ban-phim-choi-game"),
-    ProductCategory.BLUETOOTH_SPEAKER: (2324, "loa-bluetooth"),
+    ProductCategory.MECHANICAL_KEYBOARD: (5267, "ban-phim-choi-game"),
+    ProductCategory.MINI_BLUETOOTH_SPEAKER: (2324, "loa-bluetooth"),
 }
 
 DEFAULT_HEADERS: dict[str, str] = {
@@ -232,7 +232,7 @@ class TikiExtractor:
         self._max_reviews_per_product = max_reviews_per_product
         self._has_requested = False
         self._consecutive_blocks = 0
-        self._seller_official_cache: dict[int, bool] = {}
+        self._seller_official_cache: dict[int, bool | None] = {}
 
     def close(self) -> None:
         if self._owns_client:
@@ -336,8 +336,7 @@ class TikiExtractor:
         detail: dict[str, Any],
         current_seller: dict[str, Any],
         seller_id: int,
-        seller_name: str,
-    ) -> bool:
+    ) -> bool | None:
         for flag in (
             current_seller.get("is_official"),
             current_seller.get("is_official_store"),
@@ -350,7 +349,7 @@ class TikiExtractor:
             return self._seller_official_cache[seller_id]
 
         # /api/v2/products/{id} does not expose official-store status for non-Tiki-Trading brands;
-        # query seller widget once per unique seller_id with non-blocking heuristic fallback.
+        # query seller widget once per unique seller_id and preserve None when unavailable.
         payload = self._get_json(
             TIKI_SELLER_WIDGET_URL,
             params={"seller_id": seller_id},
@@ -365,9 +364,9 @@ class TikiExtractor:
                 self._seller_official_cache[seller_id] = is_official
                 return is_official
 
-        fallback = seller_id == 1 or "official" in seller_name.lower()
-        self._seller_official_cache[seller_id] = fallback
-        return fallback
+        # Unknown status stays NULL instead of guessing from seller name.
+        self._seller_official_cache[seller_id] = None
+        return None
 
     def _fetch_listing_ids(
         self,
@@ -481,7 +480,7 @@ class TikiExtractor:
             else detail.get("brand_name")
         )
 
-        is_official = self._is_official_store(detail, current_seller, seller_id, seller_name)
+        is_official = self._is_official_store(detail, current_seller, seller_id)
 
         record = {
             "product_id": _parse_positive_int(detail.get("id")) or product_id,

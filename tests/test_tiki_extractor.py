@@ -89,7 +89,7 @@ def _review_payload(
     }
 
 
-def test_category_config_covers_all_five_v2_1_categories() -> None:
+def test_category_config_covers_all_five_v3_categories() -> None:
     assert set(CATEGORY_CONFIG) == set(ProductCategory)
     category_ids = [cid for cid, _ in CATEGORY_CONFIG.values()]
     assert len(set(category_ids)) == len(ProductCategory)
@@ -111,9 +111,9 @@ def test_default_crawl_date_respects_utc_plus_7_rollover() -> None:
 
 def test_parse_categories_supports_subset_dedup_and_rejects_unknown() -> None:
     assert parse_categories(None) == list(ProductCategory)
-    assert parse_categories(["POWER_BANK", "keyboard,power_bank"]) == [
+    assert parse_categories(["POWER_BANK", "mechanical_keyboard,power_bank"]) == [
         ProductCategory.POWER_BANK,
-        ProductCategory.KEYBOARD,
+        ProductCategory.MECHANICAL_KEYBOARD,
     ]
     with pytest.raises(ValueError):
         parse_categories(["smartwatch"])
@@ -221,10 +221,10 @@ def test_two_stage_skip_reviews_dedup_edge_cases_and_parquet_duckdb_roundtrip(
     assert p101.rating_average is None
     assert p101.review_count is None
 
-    # Seller 15937 widget returned 404 -> safely fell back to False without aborting batch.
+    # Seller 15937 widget returned 404 -> preserves None without aborting batch.
     # Seller 77142 widget was called only once despite appearing on both 101 and 106.
     assert p201.brand_name is None
-    assert p201.is_official_store is False
+    assert p201.is_official_store is None
     assert p201.original_price == 450_000
     assert p201.discount_rate == 0.0
     assert p201.quantity_sold == 0
@@ -268,6 +268,11 @@ def test_two_stage_skip_reviews_dedup_edge_cases_and_parquet_duckdb_roundtrip(
         f"FROM read_parquet('{result.products_path.as_posix()}') WHERE product_id = 101"
     ).fetchone()
     assert row_101 == (None, None, None, None, None)
+    official_rows = con.execute(
+        "SELECT product_id, is_official_store "
+        f"FROM read_parquet('{result.products_path.as_posix()}') ORDER BY product_id"
+    ).fetchall()
+    assert official_rows == [(101, True), (106, True), (201, None)]
 
 
 def test_reviews_stage_dedups_handles_nullable_seller_strips_and_redacts_pii(
@@ -412,7 +417,7 @@ def test_retries_429_retry_after_5xx_and_timeout(tmp_path: Path) -> None:
 
     result = extract_tiki(
         crawl_date=date(2026, 12, 5),
-        categories=[ProductCategory.KEYBOARD],
+        categories=[ProductCategory.MECHANICAL_KEYBOARD],
         skip_reviews=True,
         output_dir=tmp_path,
         transport=httpx.MockTransport(handler),
@@ -497,12 +502,22 @@ def test_cli_main_arguments_and_exit_codes(
 
     monkeypatch.setattr(tiki_extractor, "extract_tiki", fake_extract_tiki)
     exit_code = main(
-        ["--crawl-date", "2026-12-05", "--skip-reviews", "--categories", "keyboard", "power_bank"]
+        [
+            "--crawl-date",
+            "2026-12-05",
+            "--skip-reviews",
+            "--categories",
+            "mechanical_keyboard",
+            "power_bank",
+        ]
     )
     assert exit_code == 0
     assert captured["crawl_date"] == date(2026, 12, 5)
     assert captured["skip_reviews"] is True
-    assert captured["categories"] == [ProductCategory.KEYBOARD, ProductCategory.POWER_BANK]
+    assert captured["categories"] == [
+        ProductCategory.MECHANICAL_KEYBOARD,
+        ProductCategory.POWER_BANK,
+    ]
 
     # Extraction failure returns exit code 1.
     def failing_extract(**_kwargs: Any) -> tiki_extractor.ExtractionResult:
@@ -553,7 +568,7 @@ def test_non_json_200_widget_malformed_data_and_decoding_error_handling(tmp_path
         with pytest.raises(TikiBlockedError):
             extractor.run(
                 crawl_date=date(2026, 12, 5),
-                categories=[ProductCategory.KEYBOARD],
+                categories=[ProductCategory.MECHANICAL_KEYBOARD],
                 skip_reviews=True,
                 output_dir=tmp_path,
             )
@@ -593,7 +608,7 @@ def test_non_json_200_widget_malformed_data_and_decoding_error_handling(tmp_path
     )
     assert [p.product_id for p in res.products] == [602]
     assert res.products[0].brand_name == "Logitech"
-    assert res.products[0].is_official_store is False
+    assert res.products[0].is_official_store is None
 
     # 3. DecodingError retries and triggers TikiBlockedError once max_consecutive_blocks reached.
     decode_calls = 0
@@ -612,7 +627,7 @@ def test_non_json_200_widget_malformed_data_and_decoding_error_handling(tmp_path
         with pytest.raises(TikiBlockedError):
             extractor.run(
                 crawl_date=date(2026, 12, 5),
-                categories=[ProductCategory.KEYBOARD, ProductCategory.POWER_BANK],
+                categories=[ProductCategory.MECHANICAL_KEYBOARD, ProductCategory.POWER_BANK],
                 skip_reviews=True,
                 output_dir=tmp_path,
             )
@@ -721,7 +736,7 @@ def test_reviews_skips_zero_review_count_and_respects_per_product_cap(tmp_path: 
     ) as extractor:
         res = extractor.run(
             crawl_date=date(2026, 12, 5),
-            categories=[ProductCategory.KEYBOARD],
+            categories=[ProductCategory.MECHANICAL_KEYBOARD],
             skip_reviews=False,
             output_dir=tmp_path,
         )
@@ -767,7 +782,7 @@ def test_all_null_optional_columns_preserve_duckdb_types_across_partitions(
 
     res_null = extract_tiki(
         crawl_date=date(2026, 12, 5),
-        categories=[ProductCategory.BLUETOOTH_SPEAKER],
+        categories=[ProductCategory.MINI_BLUETOOTH_SPEAKER],
         skip_reviews=True,
         output_dir=tmp_path,
         transport=httpx.MockTransport(make_handler(True)),
@@ -775,7 +790,7 @@ def test_all_null_optional_columns_preserve_duckdb_types_across_partitions(
     )
     res_full = extract_tiki(
         crawl_date=date(2026, 12, 6),
-        categories=[ProductCategory.BLUETOOTH_SPEAKER],
+        categories=[ProductCategory.MINI_BLUETOOTH_SPEAKER],
         skip_reviews=True,
         output_dir=tmp_path,
         transport=httpx.MockTransport(make_handler(False)),

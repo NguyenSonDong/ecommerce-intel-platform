@@ -11,13 +11,16 @@ import pyarrow.parquet as pq
 import pytest
 from pydantic import ValidationError
 
+import src.ingestion.schemas as schemas_mod
 from src.ingestion.schemas import (
     ProductCategory,
     RetailProduct,
+    RetailProductSchema,
     RetailSource,
-    StockStatus,
     TikiProduct,
+    TikiProductSchema,
     TikiReview,
+    TikiReviewSchema,
     redact_pii,
 )
 
@@ -54,7 +57,7 @@ def _valid_retail_product(**overrides: object) -> dict[str, object]:
         "sale_price": 1_550_000,
         "listed_price": 2_290_000,
         "promo_label": "Giảm thêm 5% qua cổng thanh toán",
-        "in_stock_status": "in_stock",
+        "in_stock_status": True,
         "product_url": "https://cellphones.com.vn/tai-nghe-khong-day-sony-wf-c500.html",
         "crawl_date": date(2026, 12, 4),
     }
@@ -90,6 +93,7 @@ def test_tiki_product_valid_and_normalizes_fields() -> None:
         )
     )
 
+    assert product.source == "tiki"
     assert product.name == "Sạc dự phòng Anker 10000mAh"
     assert product.brand_name is None
     assert product.category is ProductCategory.POWER_BANK
@@ -107,11 +111,11 @@ def test_tiki_product_quantity_sold_accepts_int() -> None:
         ("wireless_earbuds", ProductCategory.WIRELESS_EARBUDS),
         ("POWER_BANK", ProductCategory.POWER_BANK),
         ("  Wireless_Mouse ", ProductCategory.WIRELESS_MOUSE),
-        ("KEYBOARD", ProductCategory.KEYBOARD),
-        ("bluetooth_speaker", ProductCategory.BLUETOOTH_SPEAKER),
+        ("MECHANICAL_KEYBOARD", ProductCategory.MECHANICAL_KEYBOARD),
+        ("mini_bluetooth_speaker", ProductCategory.MINI_BLUETOOTH_SPEAKER),
     ],
 )
-def test_product_category_accepts_all_five_v2_1_categories(
+def test_product_category_accepts_all_five_v3_categories(
     raw_category: str, expected: ProductCategory
 ) -> None:
     assert len(ProductCategory) == 5
@@ -119,6 +123,11 @@ def test_product_category_accepts_all_five_v2_1_categories(
     retail = RetailProduct.model_validate(_valid_retail_product(category=raw_category))
     assert tiki.category is expected
     assert retail.category is expected
+    for legacy_category in ("keyboard", "bluetooth_speaker"):
+        with pytest.raises(ValidationError):
+            TikiProduct.model_validate(_valid_tiki_product(category=legacy_category))
+        with pytest.raises(ValidationError):
+            RetailProduct.model_validate(_valid_retail_product(category=legacy_category))
 
 
 def test_tiki_product_preserves_null_metrics_and_optional_original_price() -> None:
@@ -137,7 +146,7 @@ def test_tiki_product_preserves_null_metrics_and_optional_original_price() -> No
     assert explicit_null.quantity_sold is None
     assert explicit_null.rating_average is None
     assert explicit_null.review_count is None
-    assert explicit_null.is_official_store is False
+    assert explicit_null.is_official_store is None
 
     omitted_payload = _valid_tiki_product()
     for key in (
@@ -155,7 +164,7 @@ def test_tiki_product_preserves_null_metrics_and_optional_original_price() -> No
     assert omitted.quantity_sold is None
     assert omitted.rating_average is None
     assert omitted.review_count is None
-    assert omitted.is_official_store is False
+    assert omitted.is_official_store is None
 
     missing_sold_val = TikiProduct.model_validate(
         _valid_tiki_product(quantity_sold={"text": "Chưa bán"})
@@ -217,8 +226,12 @@ def test_tiki_product_accepts_numpy_scalars_and_rejects_numpy_bool_on_numeric() 
         {"price": -100},
         {"price": 1 << 63},
         {"price": True},
-        {"original_price": 0},
+        {"original_price": -1},
+        {"original_price": True},
         {"price": 2_000_000, "original_price": 1_500_000},
+        {"source": "shopee"},
+        {"source": ""},
+        {"source": None},
         {"discount_rate": -0.1},
         {"discount_rate": 100.1},
         {"rating_average": -1.0},
@@ -250,33 +263,113 @@ def test_retail_product_valid_and_plain_url_str() -> None:
             category="Wireless_Earbuds",
             listed_price=None,
             promo_label="   ",
-            in_stock_status="OUT_OF_STOCK",
+            in_stock_status=False,
         )
     )
 
-    assert product.retail_source is RetailSource.FPTSHOP
+    assert product.retail_source == RetailSource.FPTSHOP
     assert product.category is ProductCategory.WIRELESS_EARBUDS
     assert product.listed_price is None
     assert product.promo_label is None
-    assert product.in_stock_status is StockStatus.OUT_OF_STOCK
+    assert product.in_stock_status is False
     assert type(product.product_url) is str
     assert type(product.model_dump()["product_url"]) is str
 
     cellphones = RetailProduct.model_validate(_valid_retail_product(retail_source=" CellphoneS "))
-    assert cellphones.retail_source is RetailSource.CELLPHONES
+    assert cellphones.retail_source == RetailSource.CELLPHONES
+
+    other_chain = RetailProduct.model_validate(
+        _valid_retail_product(
+            retail_source="  TheGioiDiDong ",
+            in_stock_status=np.bool_(True),
+        )
+    )
+    assert other_chain.retail_source == "thegioididong"
+    assert other_chain.in_stock_status is True
+
+
+def test_zero_original_and_listed_price_allowed_while_invalid_prices_rejected() -> None:
+    tiki_zero = TikiProductSchema.model_validate(
+        _valid_tiki_product(price=1_490_000, original_price=0)
+    )
+    retail_zero = RetailProductSchema.model_validate(
+        _valid_retail_product(sale_price=1_550_000, listed_price=0)
+    )
+    assert tiki_zero.original_price == 0
+    assert retail_zero.listed_price == 0
+
+    for bad_tiki in (
+        {"original_price": -1},
+        {"price": 1_490_000, "original_price": 1},
+        {"price": 1_490_000, "original_price": 1_489_999},
+    ):
+        with pytest.raises(ValidationError):
+            TikiProductSchema.model_validate(_valid_tiki_product(**bad_tiki))
+
+    for bad_retail in (
+        {"listed_price": -1},
+        {"sale_price": 1_550_000, "listed_price": 1},
+        {"sale_price": 1_550_000, "listed_price": 1_549_999},
+    ):
+        with pytest.raises(ValidationError):
+            RetailProductSchema.model_validate(_valid_retail_product(**bad_retail))
+
+
+def test_tiki_product_default_source_and_retail_defaults() -> None:
+    tiki_payload = _valid_tiki_product()
+    assert "source" not in tiki_payload
+    tiki = TikiProductSchema.model_validate(tiki_payload)
+    assert tiki.source == "tiki"
+    assert TikiProductSchema.model_validate(_valid_tiki_product(source=" TIKI ")).source == "tiki"
+
+    retail_payload = _valid_retail_product()
+    retail_payload.pop("retail_source")
+    retail_payload.pop("in_stock_status")
+    retail = RetailProductSchema.model_validate(retail_payload)
+    assert retail.retail_source == "cellphones"
+    assert retail.in_stock_status is True
+    assert (
+        RetailProductSchema.model_validate(_valid_retail_product(in_stock_status=False)).in_stock_status
+        is False
+    )
+
+
+def test_v3_schema_aliases_and_dunder_all() -> None:
+    assert TikiProductSchema is TikiProduct
+    assert TikiReviewSchema is TikiReview
+    assert RetailProductSchema is RetailProduct
+    for exported_name in (
+        "ProductCategory",
+        "TikiProduct",
+        "TikiProductSchema",
+        "TikiReview",
+        "TikiReviewSchema",
+        "RetailProduct",
+        "RetailProductSchema",
+    ):
+        assert exported_name in schemas_mod.__all__
+    assert "StockStatus" not in schemas_mod.__all__
 
 
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"retail_source": "shopee"},
+        {"retail_source": ""},
+        {"retail_source": "   "},
+        {"retail_source": None},
+        {"retail_source": 123},
         {"retail_sku": "  "},
         {"product_name": ""},
         {"sale_price": 0},
         {"sale_price": True},
-        {"listed_price": 0},
+        {"listed_price": -1},
+        {"listed_price": True},
         {"sale_price": 1_500_000, "listed_price": 1_200_000},
         {"in_stock_status": "available"},
+        {"in_stock_status": "in_stock"},
+        {"in_stock_status": None},
+        {"in_stock_status": 1},
+        {"in_stock_status": 0},
         {"product_url": "/tai-nghe-sony.html"},
         {"product_url": "ftp://cellphones.com.vn/item"},
         {"product_url": "not-a-url"},
@@ -548,7 +641,7 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
             ("sale_price", pa.int64()),
             ("listed_price", pa.int64()),
             ("promo_label", pa.string()),
-            ("in_stock_status", pa.string()),
+            ("in_stock_status", pa.bool_()),
             ("product_url", pa.string()),
             ("crawl_date", pa.date32()),
         ]
@@ -658,6 +751,7 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
                         quantity_sold=None,
                         rating_average=None,
                         review_count=None,
+                        is_official_store=None,
                     )
                 ).model_dump(),
             ],
@@ -676,6 +770,7 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
                         quantity_sold=None,
                         rating_average=None,
                         review_count=None,
+                        is_official_store=None,
                         crawl_date="2026-12-05",
                     )
                 ).model_dump()
@@ -703,6 +798,7 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
             for row in con.execute(f"DESCRIBE SELECT * FROM read_parquet({files!r})").fetchall()
         }
         assert col_types["listed_price"] == "BIGINT"
+        assert col_types["in_stock_status"] == "BOOLEAN"
         rows = con.execute(
             f"SELECT retail_sku, listed_price FROM read_parquet({files!r}) ORDER BY retail_sku"
         ).fetchall()
@@ -718,12 +814,14 @@ def test_validated_models_roundtrip_through_parquet_and_duckdb_as_bigint(tmp_pat
         assert col_types["review_count"] == "BIGINT"
         assert col_types["discount_rate"] == "DOUBLE"
         assert col_types["rating_average"] == "DOUBLE"
+        assert col_types["is_official_store"] == "BOOLEAN"
         rows = con.execute(
             "SELECT product_id, original_price, discount_rate, quantity_sold, "
-            f"rating_average, review_count FROM read_parquet({files!r}) ORDER BY product_id"
+            "rating_average, review_count, is_official_store "
+            f"FROM read_parquet({files!r}) ORDER BY product_id"
         ).fetchall()
         assert rows == [
-            (1, precise_id, 12.5, precise_id, 4.5, precise_id),
-            (2, None, None, None, None, None),
-            (3, None, None, None, None, None),
+            (1, precise_id, 12.5, precise_id, 4.5, precise_id, True),
+            (2, None, None, None, None, None, None),
+            (3, None, None, None, None, None, None),
         ]
