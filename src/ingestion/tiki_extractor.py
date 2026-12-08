@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import logging
 import random
 import re
@@ -32,14 +33,26 @@ TIKI_REVIEWS_URL = "https://tiki.vn/api/v2/reviews"
 TIKI_SELLER_WIDGET_URL = "https://api.tiki.vn/shopping/v2/widgets/seller"
 
 DEFAULT_OUTPUT_DIR = Path("data/bronze/tiki")
-DEFAULT_TARGET_PER_CATEGORY = 80
+DEFAULT_MAPPING_PATH = Path("data/mapping/dim_product_mapping.csv")
+DEFAULT_TARGET_PER_CATEGORY = 220
 LISTING_PAGE_SIZE = 40
 REVIEW_PAGE_SIZE = 20
-MAX_LISTING_PAGES = 10
+MAX_LISTING_PAGES = 20
 MAX_REVIEW_PAGES = 3
 MAX_REVIEWS_PER_PRODUCT = 50
+REVIEW_FLUSH_INTERVAL = 50
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_MAX_CONSECUTIVE_BLOCKS = 3
+
+EXCLUDED_NAME_TERMS: tuple[str, ...] = ("giả cơ", "soundbar")
+
+CATEGORY_PRICE_RANGES: dict[ProductCategory, tuple[int, int]] = {
+    ProductCategory.WIRELESS_EARBUDS: (200_000, 5_000_000),
+    ProductCategory.POWER_BANK: (200_000, 3_000_000),
+    ProductCategory.WIRELESS_MOUSE: (200_000, 4_000_000),
+    ProductCategory.MECHANICAL_KEYBOARD: (350_000, 5_000_000),
+    ProductCategory.MINI_BLUETOOTH_SPEAKER: (300_000, 5_000_000),
+}
 
 _ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -49,6 +62,73 @@ CATEGORY_CONFIG: dict[ProductCategory, tuple[int, str]] = {
     ProductCategory.WIRELESS_MOUSE: (1838, "chuot-van-phong-khong-day"),
     ProductCategory.MECHANICAL_KEYBOARD: (5267, "ban-phim-choi-game"),
     ProductCategory.MINI_BLUETOOTH_SPEAKER: (2324, "loa-bluetooth"),
+}
+
+DEFAULT_LISTING_SORT = "top_seller"
+MAX_TARGETED_PAGES_PER_BRAND = 2
+KEYBOARD_SCOPE_TERMS: tuple[str, ...] = ("cơ", "mechanical", "không dây", "wireless", "bluetooth")
+# Extra listing categories that supplement CATEGORY_CONFIG (Tiki 5267 only has ~150 items).
+EXTRA_CATEGORY_SOURCES: dict[ProductCategory, tuple[tuple[int, str], ...]] = {
+    ProductCategory.MECHANICAL_KEYBOARD: ((1830, "ban-phim"),),
+}
+# Brands verified on both CellphoneS (2026-12-07) and Tiki listings (2026-12-08 probe).
+OVERLAP_BRAND_QUERIES: dict[ProductCategory, tuple[str, ...]] = {
+    ProductCategory.POWER_BANK: (
+        "baseus",
+        "ugreen",
+        "cuktech",
+        "anker",
+        "aukey",
+        "energizer",
+        "mophie",
+        "innostyle",
+        "xiaomi",
+        "pisen",
+    ),
+    ProductCategory.WIRELESS_EARBUDS: (
+        "baseus",
+        "edifier",
+        "jbl",
+        "anker",
+        "sony",
+        "xiaomi",
+        "havit",
+        "apple",
+        "qcy",
+        "sennheiser",
+        "marshall",
+    ),
+    ProductCategory.WIRELESS_MOUSE: (
+        "logitech",
+        "rapoo",
+        "ugreen",
+        "e-dra",
+        "dareu",
+        "asus",
+        "hp",
+        "dell",
+        "havit",
+        "targus",
+    ),
+    ProductCategory.MECHANICAL_KEYBOARD: (
+        "logitech",
+        "e-dra",
+        "dareu",
+        "rapoo",
+        "asus",
+        "philips",
+    ),
+    ProductCategory.MINI_BLUETOOTH_SPEAKER: (
+        "edifier",
+        "marshall",
+        "jbl",
+        "sony",
+        "anker",
+        "divoom",
+        "xiaomi",
+        "energizer",
+        "havit",
+    ),
 }
 
 DEFAULT_HEADERS: dict[str, str] = {
@@ -171,6 +251,41 @@ def _parse_positive_int(value: Any) -> int | None:
     return None
 
 
+def _in_price_range(price: Any, category: ProductCategory) -> bool:
+    if isinstance(price, bool) or not isinstance(price, int | float):
+        return False
+    low, high = CATEGORY_PRICE_RANGES[category]
+    return low <= price <= high
+
+
+def _is_excluded_name(name: Any) -> bool:
+    return isinstance(name, str) and any(term in name.lower() for term in EXCLUDED_NAME_TERMS)
+
+
+def _load_mapped_tiki_ids(mapping_path: Path | None) -> set[int]:
+    if mapping_path is None or not mapping_path.exists():
+        return set()
+    mapped_ids: set[int] = set()
+    with mapping_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            if (row.get("source") or "").strip().lower() != "tiki":
+                continue
+            pid = _parse_positive_int(row.get("platform_product_id"))
+            if pid is not None:
+                mapped_ids.add(pid)
+    return mapped_ids
+
+
+def _read_existing_products(products_path: Path) -> list[TikiProduct]:
+    rows = pq.ParquetFile(products_path).read().to_pylist()
+    return [TikiProduct.model_validate(row) for row in rows]
+
+
+def _read_existing_reviews(reviews_path: Path) -> list[TikiReview]:
+    rows = pq.ParquetFile(reviews_path).read().to_pylist()
+    return [TikiReview.model_validate(row) for row in rows]
+
+
 def _parse_retry_after(header_value: str | None, now: datetime | None = None) -> float | None:
     if not header_value:
         return None
@@ -216,7 +331,10 @@ class TikiExtractor:
         max_review_pages: int = MAX_REVIEW_PAGES,
         max_reviews_per_product: int = MAX_REVIEWS_PER_PRODUCT,
         timeout: float = 15.0,
+        hybrid_discovery: bool = False,
     ) -> None:
+        if target_per_category < 1:
+            raise ValueError("target_per_category must be >= 1.")
         self._owns_client = client is None
         self._client = client or httpx.Client(
             headers=DEFAULT_HEADERS,
@@ -230,6 +348,7 @@ class TikiExtractor:
         self._max_consecutive_blocks = max_consecutive_blocks
         self._max_review_pages = max_review_pages
         self._max_reviews_per_product = max_reviews_per_product
+        self._hybrid_discovery = hybrid_discovery
         self._has_requested = False
         self._consecutive_blocks = 0
         self._seller_official_cache: dict[int, bool | None] = {}
@@ -372,48 +491,106 @@ class TikiExtractor:
         self,
         category: ProductCategory,
         seen_product_ids: set[int],
+        *,
+        target_needed: int | None = None,
     ) -> list[int]:
-        category_id, url_key = CATEGORY_CONFIG[category]
-        candidate_limit = self._target_per_category + max(40, self._target_per_category // 2)
+        needed = self._target_per_category if target_needed is None else target_needed
+        if needed <= 0:
+            return []
+        candidate_limit = needed + max(40, needed // 2)
         candidate_ids: list[int] = []
         seen_in_listing = set(seen_product_ids)
+        primary_cat_id = CATEGORY_CONFIG[category][0]
+        sources = [CATEGORY_CONFIG[category]]
+        if self._hybrid_discovery:
+            sources.extend(EXTRA_CATEGORY_SOURCES.get(category, ()))
 
-        for page in range(1, MAX_LISTING_PAGES + 1):
-            payload = self._get_json(
-                TIKI_LISTINGS_URL,
-                params={
-                    "limit": LISTING_PAGE_SIZE,
-                    "page": page,
-                    "category": category_id,
-                    "urlKey": url_key,
-                },
-            )
-            if payload is None:
+        def scan(
+            cat_id: int,
+            url_key: str,
+            extra_params: dict[str, Any],
+            max_pages: int,
+            cap: int,
+        ) -> None:
+            for page in range(1, max_pages + 1):
+                if len(candidate_ids) >= cap:
+                    return
+                payload = self._get_json(
+                    TIKI_LISTINGS_URL,
+                    params={
+                        "limit": LISTING_PAGE_SIZE,
+                        "page": page,
+                        "category": cat_id,
+                        "urlKey": url_key,
+                        "sort": DEFAULT_LISTING_SORT,
+                        **extra_params,
+                    },
+                )
+                if payload is None:
+                    break
+
+                items = payload.get("data")
+                if not isinstance(items, list) or not items:
+                    break
+
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    pid = _parse_positive_int(item.get("id"))
+                    if pid is None or pid in seen_in_listing:
+                        continue
+                    name = item.get("name")
+                    if _is_excluded_name(name):
+                        continue
+                    if category == ProductCategory.MECHANICAL_KEYBOARD and cat_id != primary_cat_id:
+                        # shortcut: substring match on listing name; tighten if non-keyboard leaks
+                        if not isinstance(name, str) or not any(
+                            term in name.lower() for term in KEYBOARD_SCOPE_TERMS
+                        ):
+                            continue
+                    listing_price = item.get("price")
+                    if (
+                        not isinstance(listing_price, bool)
+                        and isinstance(listing_price, int | float)
+                        and listing_price > 0
+                        and not _in_price_range(listing_price, category)
+                    ):
+                        continue
+                    seen_in_listing.add(pid)
+                    candidate_ids.append(pid)
+                    if len(candidate_ids) >= cap:
+                        return
+
+                paging = payload.get("paging")
+                last_page = (
+                    _parse_positive_int(paging.get("last_page"))
+                    if isinstance(paging, dict)
+                    else None
+                )
+                if last_page is not None and page >= last_page:
+                    break
+
+        if self._hybrid_discovery:
+            targeted_cap = needed // 2
+            if targeted_cap > 0:
+                for brand in OVERLAP_BRAND_QUERIES.get(category, ()):
+                    if len(candidate_ids) >= targeted_cap:
+                        break
+                    for cat_id, url_key in sources:
+                        if len(candidate_ids) >= targeted_cap:
+                            break
+                        scan(
+                            cat_id,
+                            url_key,
+                            {"q": brand},
+                            MAX_TARGETED_PAGES_PER_BRAND,
+                            targeted_cap,
+                        )
+
+        for cat_id, url_key in sources:
+            if len(candidate_ids) >= candidate_limit:
                 break
-
-            items = payload.get("data")
-            if not isinstance(items, list) or not items:
-                break
-
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                pid = _parse_positive_int(item.get("id"))
-                if pid is None or pid in seen_in_listing:
-                    continue
-                seen_in_listing.add(pid)
-                candidate_ids.append(pid)
-                if len(candidate_ids) >= candidate_limit:
-                    return candidate_ids
-
-            paging = payload.get("paging")
-            last_page = (
-                _parse_positive_int(paging.get("last_page"))
-                if isinstance(paging, dict)
-                else None
-            )
-            if last_page is not None and page >= last_page:
-                break
+            scan(cat_id, url_key, {}, MAX_LISTING_PAGES, candidate_limit)
 
         return candidate_ids
 
@@ -451,6 +628,17 @@ class TikiExtractor:
         price = detail.get("price")
         if isinstance(price, bool) or not isinstance(price, int | float) or price <= 0:
             logger.warning("Skipping product_id=%d: non-positive price=%r", product_id, price)
+            return None
+        if not _in_price_range(price, category):
+            logger.debug(
+                "Skipping product_id=%d: price=%s out of range for %s",
+                product_id,
+                price,
+                category.value,
+            )
+            return None
+        if _is_excluded_name(detail.get("name")):
+            logger.debug("Skipping product_id=%d: excluded keyword in name", product_id)
             return None
 
         seller_id = _parse_positive_int(current_seller.get("id"))
@@ -587,17 +775,49 @@ class TikiExtractor:
         categories: Sequence[ProductCategory] | None = None,
         skip_reviews: bool = False,
         output_dir: Path = DEFAULT_OUTPUT_DIR,
+        resume: bool = False,
     ) -> ExtractionResult:
         """Execute 2-stage (or 3-stage with reviews) extraction and write Parquet outputs."""
         selected_categories = list(categories) if categories else list(ProductCategory)
+        partition_dir = output_dir / f"crawl_date={crawl_date.isoformat()}"
+        products_file = partition_dir / "products.parquet"
+        reviews_file = partition_dir / "reviews.parquet"
+
         seen_product_ids: set[int] = set()
         seen_review_ids: set[int] = set()
         products: list[TikiProduct] = []
         reviews: list[TikiReview] = []
+        existing_counts: Counter[ProductCategory] = Counter()
+        products_path: Path | None = None
+        reviews_path: Path | None = None
+
+        if resume and products_file.exists():
+            products = _read_existing_products(products_file)
+            seen_product_ids = {p.product_id for p in products}
+            existing_counts = Counter(p.category for p in products)
+            products_path = products_file
+            if not skip_reviews and reviews_file.exists():
+                reviews = _read_existing_reviews(reviews_file)
+                seen_review_ids = {r.review_id for r in reviews}
+                reviews_path = reviews_file
 
         for idx, category in enumerate(selected_categories):
-            logger.info("Stage 1 listings for category=%s", category.value)
-            candidate_ids = self._fetch_listing_ids(category, seen_product_ids)
+            needed = self._target_per_category - existing_counts[category]
+            if needed <= 0:
+                logger.info(
+                    "Skipping category=%s: already has %d/%d products",
+                    category.value,
+                    existing_counts[category],
+                    self._target_per_category,
+                )
+                continue
+
+            logger.info("Stage 1 listings for category=%s (need %d)", category.value, needed)
+            candidate_ids = self._fetch_listing_ids(
+                category,
+                seen_product_ids,
+                target_needed=needed,
+            )
 
             cat_products: list[TikiProduct] = []
             logger.info(
@@ -606,7 +826,7 @@ class TikiExtractor:
                 len(candidate_ids),
             )
             for pid in candidate_ids:
-                if len(cat_products) >= self._target_per_category:
+                if len(cat_products) >= needed:
                     break
                 if pid in seen_product_ids:
                     continue
@@ -618,7 +838,14 @@ class TikiExtractor:
                     seen_product_ids.add(product.product_id)
                     cat_products.append(product)
 
-            products.extend(cat_products)
+            if cat_products:
+                products.extend(cat_products)
+                # Persist after each category so a later block does not wipe prior work.
+                products_path = _write_products_parquet(
+                    products=products,
+                    output_dir=output_dir,
+                    crawl_date=crawl_date,
+                )
 
             if not skip_reviews and cat_products:
                 logger.info(
@@ -626,8 +853,16 @@ class TikiExtractor:
                     category.value,
                     len(cat_products),
                 )
+                new_reviews: list[TikiReview] = []
                 for product in cat_products:
-                    reviews.extend(self._fetch_reviews(product, crawl_date, seen_review_ids))
+                    new_reviews.extend(self._fetch_reviews(product, crawl_date, seen_review_ids))
+                if new_reviews:
+                    reviews.extend(new_reviews)
+                    reviews_path = _write_reviews_parquet(
+                        reviews=reviews,
+                        output_dir=output_dir,
+                        crawl_date=crawl_date,
+                    )
 
             if idx < len(selected_categories) - 1:
                 self._sleep_fn(random.uniform(5.0, 8.0))
@@ -637,15 +872,104 @@ class TikiExtractor:
                 f"Extracted 0 valid Tiki products for crawl_date={crawl_date.isoformat()}."
             )
 
-        products_path, reviews_path = write_bronze_parquet(
-            products=products,
-            reviews=reviews,
-            output_dir=output_dir,
-            crawl_date=crawl_date,
-        )
+        if products_path is None:
+            products_path = _write_products_parquet(
+                products=products,
+                output_dir=output_dir,
+                crawl_date=crawl_date,
+            )
         return ExtractionResult(
             crawl_date=crawl_date,
             products=products,
+            reviews=reviews,
+            products_path=products_path,
+            reviews_path=reviews_path,
+        )
+
+    def run_reviews_only(
+        self,
+        *,
+        crawl_date: date,
+        categories: Sequence[ProductCategory] | None = None,
+        output_dir: Path = DEFAULT_OUTPUT_DIR,
+        mapping_path: Path | None = DEFAULT_MAPPING_PATH,
+        resume: bool = False,
+    ) -> ExtractionResult:
+        """Skip Stage 1/2 and crawl Stage 3 reviews directly from existing products.parquet."""
+        partition_dir = output_dir / f"crawl_date={crawl_date.isoformat()}"
+        products_path = partition_dir / "products.parquet"
+        reviews_file = partition_dir / "reviews.parquet"
+        if not products_path.exists():
+            raise TikiExtractionError(
+                f"Missing products file for {crawl_date.isoformat()}: {products_path}. "
+                "Run product extraction (Step A) first."
+            )
+
+        selected = set(categories) if categories else set(ProductCategory)
+        seen_pids: set[int] = set()
+        eligible_products: list[TikiProduct] = []
+        for product in _read_existing_products(products_path):
+            if product.product_id in seen_pids:
+                continue
+            seen_pids.add(product.product_id)
+            if product.category not in selected or product.review_count == 0:
+                continue
+            if not _in_price_range(product.price, product.category) or _is_excluded_name(
+                product.name
+            ):
+                continue
+            eligible_products.append(product)
+
+        mapped_ids = _load_mapped_tiki_ids(mapping_path)
+        if mapped_ids:
+            eligible_products.sort(key=lambda item: 0 if item.product_id in mapped_ids else 1)
+
+        reviews: list[TikiReview] = []
+        seen_review_ids: set[int] = set()
+        done_product_ids: set[int] = set()
+        reviews_path: Path | None = None
+        if resume and reviews_file.exists():
+            reviews = _read_existing_reviews(reviews_file)
+            seen_review_ids = {r.review_id for r in reviews}
+            # shortcut: skips product_ids that already yielded >=1 review; 0-text products re-check
+            done_product_ids = {r.product_id for r in reviews}
+            reviews_path = reviews_file
+
+        logger.info(
+            "Stage 3 reviews-only for %s: %d eligible products (%d mapped prioritized)",
+            crawl_date.isoformat(),
+            len(eligible_products),
+            sum(1 for p in eligible_products if p.product_id in mapped_ids),
+        )
+        dirty = False
+        processed = 0
+        try:
+            for product in eligible_products:
+                if product.product_id in done_product_ids:
+                    continue
+                new_reviews = self._fetch_reviews(product, crawl_date, seen_review_ids)
+                processed += 1
+                if new_reviews:
+                    reviews.extend(new_reviews)
+                    dirty = True
+                if dirty and processed % REVIEW_FLUSH_INTERVAL == 0:
+                    reviews_path = _write_reviews_parquet(
+                        reviews=reviews,
+                        output_dir=output_dir,
+                        crawl_date=crawl_date,
+                    )
+                    dirty = False
+        finally:
+            if dirty and reviews:
+                reviews_path = _write_reviews_parquet(
+                    reviews=reviews,
+                    output_dir=output_dir,
+                    crawl_date=crawl_date,
+                )
+
+        return ExtractionResult(
+            crawl_date=crawl_date,
+            products=[],
             reviews=reviews,
             products_path=products_path,
             reviews_path=reviews_path,
@@ -663,6 +987,36 @@ def _write_parquet_atomic(table: pa.Table, destination: Path) -> None:
         raise
 
 
+def _write_products_parquet(
+    *,
+    products: Sequence[TikiProduct],
+    output_dir: Path,
+    crawl_date: date,
+) -> Path:
+    products_path = output_dir / f"crawl_date={crawl_date.isoformat()}" / "products.parquet"
+    product_table = pa.Table.from_pylist(
+        [item.model_dump() for item in products],
+        schema=TIKI_PRODUCT_ARROW_SCHEMA,
+    )
+    _write_parquet_atomic(product_table, products_path)
+    return products_path
+
+
+def _write_reviews_parquet(
+    *,
+    reviews: Sequence[TikiReview],
+    output_dir: Path,
+    crawl_date: date,
+) -> Path:
+    reviews_path = output_dir / f"crawl_date={crawl_date.isoformat()}" / "reviews.parquet"
+    review_table = pa.Table.from_pylist(
+        [item.model_dump() for item in reviews],
+        schema=TIKI_REVIEW_ARROW_SCHEMA,
+    )
+    _write_parquet_atomic(review_table, reviews_path)
+    return reviews_path
+
+
 def write_bronze_parquet(
     *,
     products: Sequence[TikiProduct],
@@ -671,23 +1025,20 @@ def write_bronze_parquet(
     crawl_date: date,
 ) -> tuple[Path, Path | None]:
     """Write validated Tiki records to crawl_date-partitioned Parquet files."""
-    partition_dir = output_dir / f"crawl_date={crawl_date.isoformat()}"
-    products_path = partition_dir / "products.parquet"
-    product_table = pa.Table.from_pylist(
-        [item.model_dump() for item in products],
-        schema=TIKI_PRODUCT_ARROW_SCHEMA,
+    products_path = _write_products_parquet(
+        products=products,
+        output_dir=output_dir,
+        crawl_date=crawl_date,
     )
-    _write_parquet_atomic(product_table, products_path)
-
-    reviews_path: Path | None = None
-    if reviews:
-        reviews_path = partition_dir / "reviews.parquet"
-        review_table = pa.Table.from_pylist(
-            [item.model_dump() for item in reviews],
-            schema=TIKI_REVIEW_ARROW_SCHEMA,
+    reviews_path = (
+        _write_reviews_parquet(
+            reviews=reviews,
+            output_dir=output_dir,
+            crawl_date=crawl_date,
         )
-        _write_parquet_atomic(review_table, reviews_path)
-
+        if reviews
+        else None
+    )
     return products_path, reviews_path
 
 
@@ -701,6 +1052,8 @@ def extract_tiki(
     transport: httpx.BaseTransport | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     target_per_category: int = DEFAULT_TARGET_PER_CATEGORY,
+    resume: bool = False,
+    hybrid_discovery: bool = False,
 ) -> ExtractionResult:
     """Convenience entrypoint for programmatic and test invocations."""
     resolved_date = default_crawl_date() if crawl_date is None else crawl_date
@@ -709,12 +1062,45 @@ def extract_tiki(
         transport=transport,
         sleep_fn=sleep_fn,
         target_per_category=target_per_category,
+        hybrid_discovery=hybrid_discovery,
     ) as extractor:
         return extractor.run(
             crawl_date=resolved_date,
             categories=categories,
             skip_reviews=skip_reviews,
             output_dir=output_dir,
+            resume=resume,
+        )
+
+
+def extract_tiki_reviews(
+    *,
+    crawl_date: date | None = None,
+    categories: Sequence[ProductCategory] | None = None,
+    output_dir: Path = DEFAULT_OUTPUT_DIR,
+    mapping_path: Path | None = DEFAULT_MAPPING_PATH,
+    resume: bool = False,
+    client: httpx.Client | None = None,
+    transport: httpx.BaseTransport | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    max_review_pages: int = MAX_REVIEW_PAGES,
+    max_reviews_per_product: int = MAX_REVIEWS_PER_PRODUCT,
+) -> ExtractionResult:
+    """Convenience entrypoint for Stage-3-only review extraction from products.parquet."""
+    resolved_date = default_crawl_date() if crawl_date is None else crawl_date
+    with TikiExtractor(
+        client=client,
+        transport=transport,
+        sleep_fn=sleep_fn,
+        max_review_pages=max_review_pages,
+        max_reviews_per_product=max_reviews_per_product,
+    ) as extractor:
+        return extractor.run_reviews_only(
+            crawl_date=resolved_date,
+            categories=categories,
+            output_dir=output_dir,
+            mapping_path=mapping_path,
+            resume=resume,
         )
 
 
@@ -725,16 +1111,33 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Crawl partition date in YYYY-MM-DD (default: today in UTC+7).",
     )
-    parser.add_argument(
+    review_mode = parser.add_mutually_exclusive_group()
+    review_mode.add_argument(
         "--skip-reviews",
         action="store_true",
         help="Skip Stage 3 review extraction.",
+    )
+    review_mode.add_argument(
+        "--reviews-only",
+        action="store_true",
+        help="Skip Stage 1/2 and crawl Stage 3 reviews from existing products.parquet.",
     )
     parser.add_argument(
         "--categories",
         nargs="+",
         default=None,
         help="Subset of ProductCategory values to extract (default: all 5 categories).",
+    )
+    parser.add_argument(
+        "--target-per-category",
+        type=int,
+        default=DEFAULT_TARGET_PER_CATEGORY,
+        help=f"Target valid products per category (default: {DEFAULT_TARGET_PER_CATEGORY}).",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume from existing crawl_date Parquet outputs without duplicating records.",
     )
     return parser
 
@@ -748,6 +1151,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
+    if args.target_per_category < 1:
+        parser.error("--target-per-category must be >= 1.")
     try:
         crawl_date = parse_crawl_date(args.crawl_date)
         categories = parse_categories(args.categories)
@@ -755,10 +1160,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(str(exc))
 
     try:
+        if args.reviews_only:
+            result = extract_tiki_reviews(
+                crawl_date=crawl_date,
+                categories=categories,
+                resume=args.resume,
+            )
+            logger.info(
+                "Review-only extraction complete for %s: %d reviews -> %s",
+                result.crawl_date.isoformat(),
+                len(result.reviews),
+                result.reviews_path,
+            )
+            return 0
+
         result = extract_tiki(
             crawl_date=crawl_date,
             categories=categories,
             skip_reviews=args.skip_reviews,
+            target_per_category=args.target_per_category,
+            resume=args.resume,
+            hybrid_discovery=True,
         )
     except TikiExtractionError as exc:
         logger.error("Tiki extraction failed: %s", exc)
