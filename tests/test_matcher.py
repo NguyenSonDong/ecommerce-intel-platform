@@ -13,6 +13,8 @@ from src.ingestion.matcher import (
     passes_category_and_price_gate,
     passes_negative_filter,
     passes_price_sanity_gate,
+    specs_compatible,
+    version_and_variant_compatible,
 )
 
 
@@ -48,6 +50,18 @@ class TestLayer1NegativeKeywords:
         assert passes_negative_filter("Tai nghe Bluetooth Sony WF-C510")
         assert passes_negative_filter("Sạc dự phòng Anker 10000mAh PD 20W")
         assert passes_negative_filter("Bàn phím cơ không dây Keychron K2 Pro")
+        assert passes_negative_filter(
+            "Pin sạc dự phòng Pisen 10000mAh 22.5W 2 dây sạc tích hợp D165"
+        )
+        assert passes_negative_filter(
+            "Chuột Không Dây Sạc Điện HXSJ Siêu Mỏng Chống Ồn"
+        )
+        assert passes_negative_filter(
+            "Bàn Phím Cơ EDRA EK384W GATERON switch - Keycaps PBT - Bluetooth 5.0"
+        )
+        assert passes_negative_filter(
+            "Tai nghe không dây Bluetooth 6.0 Đệm Tai Siêu Êm"
+        )
 
 
 class TestLayer2CategoryAndPriceGate:
@@ -93,9 +107,35 @@ class TestLayer2CategoryAndPriceGate:
             "Bàn Phím Cơ Gaming Asus RA07 TUF K3 GEN II",
             "Bàn phím cơ Asus Tuf Gaming K3 Gen II",
         )
+        assert model_codes_compatible(
+            "Tai nghe Bluetooth Sony WF-C510",
+            "Tai nghe Bluetooth Sony WFC510",
+        )
         assert not model_codes_compatible(
             "Bàn Phím Cơ DareU EK87",
             "Bàn phím cơ Dareu EK810",
+        )
+        assert not version_and_variant_compatible(
+            "Loa Bluetooth Sony ULT FIELD 1",
+            "Loa Bluetooth Sony ULT Field 3",
+        )
+        assert not version_and_variant_compatible(
+            "Tai nghe Bluetooth Xiaomi Redmi Buds 6 Active",
+            "Tai nghe không dây Xiaomi Redmi Buds 6",
+        )
+        assert version_and_variant_compatible(
+            "Tai Nghe Apple AirPods 5",
+            "Tai nghe Bluetooth Apple AirPods 5 2026 Sạc Có Dây (MKFW4)",
+        )
+        assert not specs_compatible(
+            "power_bank",
+            "Pin sạc dự phòng Xiaomi 20000mAh 22.5W",
+            "Pin sạc dự phòng Xiaomi 10.000mAh 165W",
+        )
+        assert not specs_compatible(
+            "wireless_earbuds",
+            "Tai nghe chụp tai Bluetooth Sennheiser Accentum Wireless",
+            "Tai nghe Bluetooth chống ồn SENNHEISER Accentum True Wireless",
         )
 
 
@@ -209,3 +249,50 @@ class TestLayer3MatchingAndMappingExport:
         assert cps_row["platform_product_id"] == "CPS-SONY-WFC510"
         assert tiki_row["verified_by"] == "TV2"
         assert cps_row["verified_by"] == "TV2"
+
+    def test_deduplicates_identical_canonical_model_variants(self) -> None:
+        tiki_df = pd.DataFrame(
+            [
+                {
+                    "product_id": 188685608,
+                    "spid": 1,
+                    "name": "Chuột không dây Bluetooth Logitech MX Master 3s",
+                    "brand_name": "Logitech",
+                    "category": "wireless_mouse",
+                    "price": 2_517_000,
+                },
+                {
+                    "product_id": 201842438,
+                    "spid": 2,
+                    "name": "Chuột Logitech MX Master 3S không dây Bluetooth",
+                    "brand_name": "Logitech",
+                    "category": "wireless_mouse",
+                    "price": 2_499_000,
+                },
+            ]
+        )
+        retail_df = pd.DataFrame(
+            [
+                {
+                    "retail_source": "cellphones",
+                    "retail_sku": "CPS61818",
+                    "product_name": "Chuột không dây Logitech MX Master 3S",
+                    "brand_name": "Logitech",
+                    "category": "wireless_mouse",
+                    "sale_price": 2_190_000,
+                },
+                {
+                    "retail_source": "cellphones",
+                    "retail_sku": "CPS119555",
+                    "product_name": "Chuột Bluetooth Logitech MX Master 3S",
+                    "brand_name": "Logitech",
+                    "category": "wireless_mouse",
+                    "sale_price": 2_090_000,
+                },
+            ]
+        )
+
+        candidates = find_match_candidates(tiki_df, retail_df)
+
+        assert len(candidates) == 1
+        assert candidates.iloc[0]["retail_sku"] == "CPS61818"
