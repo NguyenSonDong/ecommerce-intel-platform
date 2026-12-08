@@ -49,6 +49,8 @@ NEGATIVE_KEYWORDS: tuple[str, ...] = (
 
 PRICE_RATIO_THRESHOLD = 0.65
 FUZZY_SCORE_THRESHOLD = 82.0
+DEFAULT_MAX_BORDERLINE = 60
+BORDERLINE_CORE_FLOOR = 70.0
 
 MAPPING_COLUMNS: list[str] = [
     "canonical_product_id",
@@ -176,7 +178,7 @@ _CORE_CATEGORY_PHRASES_RE = re.compile(
     r"|chuột"
     r"|bàn\s+phím\s+(?:chơi\s+game|game\s+cơ\s+học|cơ\s+gaming|cơ|gaming|không\s+dây|có\s+dây)"
     r"|bàn\s+phím"
-    r"|true\s+wireless|wireless|bluetooth|tws|không\s+dây|có\s+dây|chống\s+ồn|silent"
+    r"|true\s+wireless|wireless|bluetooth|tws|không\s+dây|có\s+dây|chống\s+ồn|silent|công\s+thái\s+học"
     r")\b",
     flags=re.IGNORECASE,
 )
@@ -244,8 +246,12 @@ def core_model_name(name: str | None) -> str:
 def _parse_numeric_values(pattern: re.Pattern[str], text: str) -> set[float]:
     values: set[float] = set()
     for raw in pattern.findall(text):
-        is_thousands = bool(re.fullmatch(r"\d+\.\d{3}", raw))
-        normalized = raw.replace(".", "") if is_thousands else raw.replace(",", ".")
+        is_thousands = bool(re.fullmatch(r"\d+[.,]\d{3}", raw))
+        normalized = (
+            raw.replace(".", "").replace(",", "")
+            if is_thousands
+            else raw.replace(",", ".")
+        )
         try:
             values.add(float(normalized))
         except ValueError:
@@ -265,6 +271,8 @@ def _extract_version_numbers(name: str | None) -> set[int]:
         val = int(match)
         if 1 <= val <= 30:
             nums.add(val)
+    for suffixed in re.findall(r"(?<![a-z0-9])([1-9])s(?![a-z0-9])", without_specs):
+        nums.add(int(suffixed))
     for roman in re.findall(r"\b(ii|iii|iv)\b", without_specs):
         nums.add({"ii": 2, "iii": 3, "iv": 4}[roman])
     return nums
@@ -482,9 +490,9 @@ def prepare_tiki_products(tiki_df: pd.DataFrame) -> pd.DataFrame:
 
 def prepare_retail_products(
     retail_df: pd.DataFrame,
-    retail_source: str | None = "cellphones",
+    retail_source: str | None = None,
 ) -> pd.DataFrame:
-    """Filter retail records (default cellphones) and deduplicate by retail_sku."""
+    """Filter retail records (or keep all sources when None) and deduplicate by SKU."""
     required = {"retail_sku", "product_name", "category", "sale_price"}
     missing = required - set(retail_df.columns)
     if missing:
@@ -512,16 +520,149 @@ def prepare_retail_products(
     return df
 
 
+def _collect_borderline_candidates(
+    tiki_by_cat: dict[str, list[dict[str, object]]],
+    retail_clean: pd.DataFrame,
+    *,
+    used_tiki_per_source: set[tuple[str, str]],
+    used_retail_skus: set[str],
+    used_model_per_source: set[tuple[str, tuple[str, str]]],
+    min_price_ratio: float,
+    min_fuzzy_score: float,
+    enforce_brand_match: bool,
+    enforce_model_code_match: bool,
+    max_borderline: int,
+) -> list[dict[str, object]]:
+    """Collect spec-compliant near-miss candidates (approved=0) that missed core_score."""
+    if max_borderline <= 0:
+        return []
+
+    raw_borderline: list[dict[str, object]] = []
+    for retail_row in retail_clean.to_dict("records"):
+        src = str(retail_row["retail_source"])
+        sku = str(retail_row["retail_sku"])
+        if f"{src}:{sku}" in used_retail_skus:
+            continue
+
+        category = str(retail_row["category"])
+        tiki_pool = tiki_by_cat.get(category)
+        if not tiki_pool or not retail_row["_clean_name"]:
+            continue
+
+        model_key = canonical_model_signature(category, str(retail_row["product_name"]))
+        if model_key[1] and (src, model_key) in used_model_per_source:
+            continue
+
+        for tiki_row in tiki_pool:
+            tiki_id = str(tiki_row["product_id"])
+            if (src, tiki_id) in used_tiki_per_source or not tiki_row["_clean_name"]:
+                continue
+            if enforce_brand_match and not brands_compatible(
+                tiki_row.get("brand_name"),
+                retail_row.get("brand_name"),
+            ):
+                continue
+
+            price_ratio = compute_price_ratio(tiki_row["price"], retail_row["sale_price"])
+            if price_ratio < min_price_ratio:
+                continue
+            if not specs_compatible(category, tiki_row["name"], retail_row["product_name"]):
+                continue
+
+            score = float(
+                fuzz.token_set_ratio(tiki_row["_clean_name"], retail_row["_clean_name"])
+            )
+            if score < min_fuzzy_score:
+                continue
+
+            core_tiki = str(tiki_row["_core_name"])
+            core_retail = str(retail_row["_core_name"])
+            core_score = (
+                float(fuzz.token_set_ratio(core_tiki, core_retail))
+                if (core_tiki and core_retail)
+                else 0.0
+            )
+            if core_score < BORDERLINE_CORE_FLOOR:
+                continue
+
+            mc_ok = not enforce_model_code_match or model_codes_compatible(
+                tiki_row["name"], retail_row["product_name"]
+            )
+            ver_ok = not enforce_model_code_match or version_and_variant_compatible(
+                tiki_row["name"], retail_row["product_name"]
+            )
+            if not mc_ok or not ver_ok:
+                continue
+
+            sort_score = float(
+                fuzz.token_sort_ratio(tiki_row["_clean_name"], retail_row["_clean_name"])
+            )
+            rank_score = (
+                score * 0.45
+                + core_score * 0.25
+                + sort_score * 0.15
+                + (price_ratio * 100.0) * 0.15
+            )
+            raw_borderline.append(
+                {
+                    "approved": 0,
+                    "canonical_product_id": "",
+                    "category": category,
+                    "match_confidence": round(score / 100.0, 4),
+                    "fuzzy_score": round(score, 2),
+                    "_rank": rank_score,
+                    "price_ratio": round(price_ratio, 4),
+                    "tiki_product_id": tiki_id,
+                    "tiki_name": str(tiki_row["name"]),
+                    "tiki_brand": tiki_row.get("brand_name"),
+                    "tiki_price": int(tiki_row["price"]),
+                    "retail_source": src,
+                    "retail_sku": sku,
+                    "retail_name": str(retail_row["product_name"]),
+                    "retail_brand": retail_row.get("brand_name"),
+                    "retail_price": int(retail_row["sale_price"]),
+                    "canonical_name": str(retail_row["product_name"]),
+                }
+            )
+
+    raw_borderline.sort(key=lambda item: item["_rank"], reverse=True)
+
+    selected: list[dict[str, object]] = []
+    seen_tiki = set(used_tiki_per_source)
+    seen_sku = set(used_retail_skus)
+    seen_model = set(used_model_per_source)
+    for item in raw_borderline:
+        src = str(item["retail_source"])
+        tiki_id = str(item["tiki_product_id"])
+        retail_key = f"{src}:{item['retail_sku']}"
+        model_key = canonical_model_signature(
+            str(item["category"]), str(item["canonical_name"])
+        )
+        if (src, tiki_id) in seen_tiki or retail_key in seen_sku:
+            continue
+        if model_key[1] and (src, model_key) in seen_model:
+            continue
+        seen_tiki.add((src, tiki_id))
+        seen_sku.add(retail_key)
+        if model_key[1]:
+            seen_model.add((src, model_key))
+        selected.append(item)
+        if len(selected) >= max_borderline:
+            break
+    return selected
+
+
 def find_match_candidates(
     tiki_df: pd.DataFrame,
     retail_df: pd.DataFrame,
     *,
-    retail_source: str | None = "cellphones",
+    retail_source: str | None = None,
     min_price_ratio: float = PRICE_RATIO_THRESHOLD,
     min_fuzzy_score: float = FUZZY_SCORE_THRESHOLD,
     enforce_brand_match: bool = True,
     enforce_model_code_match: bool = True,
     one_to_one: bool = True,
+    max_borderline: int = DEFAULT_MAX_BORDERLINE,
 ) -> pd.DataFrame:
     """Run the 3-layer SKU matching filter and return candidate pairs for manual review."""
     tiki_clean = prepare_tiki_products(tiki_df)
@@ -632,51 +773,94 @@ def find_match_candidates(
                 }
             )
 
-    if not raw_matches:
-        return pd.DataFrame(columns=CANDIDATE_COLUMNS)
-
-    raw_matches.sort(
-        key=lambda item: (item["fuzzy_score"], item["_sort_score"], item["price_ratio"]),
-        reverse=True,
-    )
+    if raw_matches:
+        raw_matches.sort(
+            key=lambda item: (item["fuzzy_score"], item["_sort_score"], item["price_ratio"]),
+            reverse=True,
+        )
 
     if one_to_one:
         matched: list[dict[str, object]] = []
-        used_tiki_ids: set[str] = set()
+        used_tiki_per_source: set[tuple[str, str]] = set()
         used_retail_skus: set[str] = set()
         for item in raw_matches:
+            src = str(item["retail_source"])
             tiki_id = str(item["tiki_product_id"])
-            retail_key = f"{item['retail_source']}:{item['retail_sku']}"
-            if tiki_id in used_tiki_ids or retail_key in used_retail_skus:
+            retail_key = f"{src}:{item['retail_sku']}"
+            if (src, tiki_id) in used_tiki_per_source or retail_key in used_retail_skus:
                 continue
-            used_tiki_ids.add(tiki_id)
+            used_tiki_per_source.add((src, tiki_id))
             used_retail_skus.add(retail_key)
             matched.append(item)
 
         selected: list[dict[str, object]] = []
-        used_model_keys: set[tuple[str, str]] = set()
+        used_model_per_source: set[tuple[str, tuple[str, str]]] = set()
         for item in matched:
+            src = str(item["retail_source"])
             model_key = canonical_model_signature(
                 str(item["category"]),
                 str(item["canonical_name"]),
             )
-            if model_key[1] and model_key in used_model_keys:
+            if model_key[1] and (src, model_key) in used_model_per_source:
                 continue
             if model_key[1]:
-                used_model_keys.add(model_key)
+                used_model_per_source.add((src, model_key))
             selected.append(item)
+
+        borderline = _collect_borderline_candidates(
+            tiki_by_cat,
+            retail_clean,
+            used_tiki_per_source=used_tiki_per_source,
+            used_retail_skus=used_retail_skus,
+            used_model_per_source=used_model_per_source,
+            min_price_ratio=min_price_ratio,
+            min_fuzzy_score=min_fuzzy_score,
+            enforce_brand_match=enforce_brand_match,
+            enforce_model_code_match=enforce_model_code_match,
+            max_borderline=max_borderline,
+        )
     else:
         selected = raw_matches
+        borderline = []
 
-    candidates_df = pd.DataFrame(selected)
-    candidates_df = candidates_df.sort_values(
-        ["category", "fuzzy_score", "price_ratio"],
-        ascending=[True, False, False],
-    ).reset_index(drop=True)
-    candidates_df["canonical_product_id"] = [
-        f"CP_{idx:04d}" for idx in range(1, len(candidates_df) + 1)
-    ]
-    return candidates_df[CANDIDATE_COLUMNS]
+    if not selected and not borderline:
+        return pd.DataFrame(columns=CANDIDATE_COLUMNS)
+
+    tiki_to_canonical: dict[str, str] = {}
+    frames_to_concat: list[pd.DataFrame] = []
+
+    if selected:
+        approved_df = pd.DataFrame(selected).sort_values(
+            ["category", "fuzzy_score", "price_ratio", "retail_source"],
+            ascending=[True, False, False, True],
+        ).reset_index(drop=True)
+        approved_cids: list[str] = []
+        for tiki_id in approved_df["tiki_product_id"].astype(str):
+            if tiki_id not in tiki_to_canonical:
+                tiki_to_canonical[tiki_id] = f"CP_{len(tiki_to_canonical) + 1:04d}"
+            approved_cids.append(tiki_to_canonical[tiki_id])
+        approved_df["canonical_product_id"] = approved_cids
+        approved_df = approved_df.sort_values(
+            ["canonical_product_id", "retail_source"],
+            ascending=[True, True],
+        ).reset_index(drop=True)
+        frames_to_concat.append(approved_df[CANDIDATE_COLUMNS])
+
+    if borderline:
+        review_df = pd.DataFrame(borderline).sort_values(
+            ["_rank", "fuzzy_score", "price_ratio"],
+            ascending=[False, False, False],
+        ).reset_index(drop=True)
+        review_cids: list[str] = []
+        for tiki_id in review_df["tiki_product_id"].astype(str):
+            if tiki_id not in tiki_to_canonical:
+                tiki_to_canonical[tiki_id] = f"CP_{len(tiki_to_canonical) + 1:04d}"
+            review_cids.append(tiki_to_canonical[tiki_id])
+        review_df["canonical_product_id"] = review_cids
+        frames_to_concat.append(review_df[CANDIDATE_COLUMNS])
+
+    combined = pd.concat(frames_to_concat, ignore_index=True)
+    return combined[CANDIDATE_COLUMNS]
 
 
 def export_dim_product_mapping(
@@ -691,6 +875,7 @@ def export_dim_product_mapping(
         df = df[df["approved"].astype(str).str.strip().isin({"1", "true", "True", "yes", "y"})]
 
     mapping_rows: list[dict[str, object]] = []
+    emitted_keys: set[tuple[str, str]] = set()
     for idx, row in enumerate(df.to_dict("records"), start=1):
         canonical_id = str(row.get("canonical_product_id") or "").strip() or f"CP_{idx:04d}"
         canonical_name = str(
@@ -702,39 +887,44 @@ def export_dim_product_mapping(
         confidence = round(float(row["match_confidence"]), 4)
         retail_source = str(row.get("retail_source") or "cellphones").strip().lower()
 
-        mapping_rows.append(
-            {
-                "canonical_product_id": canonical_id,
-                "source": "tiki",
-                "platform_product_id": str(row["tiki_product_id"]).strip(),
-                "canonical_name": canonical_name,
-                "category": category,
-                "brand_name": brand_name,
-                "match_confidence": confidence,
-                "verified_by": verified_by,
-            }
-        )
-        mapping_rows.append(
-            {
-                "canonical_product_id": canonical_id,
-                "source": retail_source,
-                "platform_product_id": str(row["retail_sku"]).strip(),
-                "canonical_name": canonical_name,
-                "category": category,
-                "brand_name": brand_name,
-                "match_confidence": confidence,
-                "verified_by": verified_by,
-            }
-        )
+        if (canonical_id, "tiki") not in emitted_keys:
+            emitted_keys.add((canonical_id, "tiki"))
+            mapping_rows.append(
+                {
+                    "canonical_product_id": canonical_id,
+                    "source": "tiki",
+                    "platform_product_id": str(row["tiki_product_id"]).strip(),
+                    "canonical_name": canonical_name,
+                    "category": category,
+                    "brand_name": brand_name,
+                    "match_confidence": confidence,
+                    "verified_by": verified_by,
+                }
+            )
+        if (canonical_id, retail_source) not in emitted_keys:
+            emitted_keys.add((canonical_id, retail_source))
+            mapping_rows.append(
+                {
+                    "canonical_product_id": canonical_id,
+                    "source": retail_source,
+                    "platform_product_id": str(row["retail_sku"]).strip(),
+                    "canonical_name": canonical_name,
+                    "category": category,
+                    "brand_name": brand_name,
+                    "match_confidence": confidence,
+                    "verified_by": verified_by,
+                }
+            )
 
     mapping_df = pd.DataFrame(mapping_rows, columns=MAPPING_COLUMNS)
     out_path = Path(output_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     mapping_df.to_csv(out_path, index=False, encoding="utf-8")
+    unique_products = mapping_df["canonical_product_id"].nunique() if not mapping_df.empty else 0
     logger.info(
-        "Saved %s mapping rows (%s pairs) to %s",
+        "Saved %s mapping rows (%s canonical products) to %s",
         len(mapping_df),
-        len(mapping_df) // 2,
+        unique_products,
         out_path,
     )
     return mapping_df
@@ -744,10 +934,11 @@ def run_matcher(
     *,
     tiki_parquet: Path | None = None,
     retail_parquet: Path | None = None,
-    retail_source: str = "cellphones",
+    retail_source: str | None = None,
     candidates_out: Path = DEFAULT_CANDIDATES_PATH,
     min_price_ratio: float = PRICE_RATIO_THRESHOLD,
     min_fuzzy_score: float = FUZZY_SCORE_THRESHOLD,
+    max_borderline: int = DEFAULT_MAX_BORDERLINE,
 ) -> pd.DataFrame:
     """Load latest Bronze Parquet files, generate review candidates, and save CSV."""
     tiki_path = tiki_parquet or resolve_latest_parquet(DEFAULT_TIKI_GLOB)
@@ -765,13 +956,18 @@ def run_matcher(
         retail_source=retail_source,
         min_price_ratio=min_price_ratio,
         min_fuzzy_score=min_fuzzy_score,
+        max_borderline=max_borderline,
     )
 
     candidates_out.parent.mkdir(parents=True, exist_ok=True)
     candidates_df.to_csv(candidates_out, index=False, encoding="utf-8-sig")
+    approved_count = int((candidates_df["approved"] == 1).sum()) if not candidates_df.empty else 0
+    review_count = int((candidates_df["approved"] == 0).sum()) if not candidates_df.empty else 0
     logger.info(
-        "Generated %s match candidates for manual review: %s",
+        "Generated %s candidates (approved=1: %s, review=0: %s): %s",
         len(candidates_df),
+        approved_count,
+        review_count,
         candidates_out,
     )
     return candidates_df
@@ -794,8 +990,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--retail-source",
-        default="cellphones",
-        help="Retail source to match against Tiki (default: cellphones).",
+        default=None,
+        help="Optional retail_source filter (e.g. 'cellphones' or 'fptshop'); omit for all.",
     )
     parser.add_argument(
         "--candidates-out",
@@ -830,6 +1026,12 @@ def main() -> None:
         type=float,
         default=FUZZY_SCORE_THRESHOLD,
     )
+    parser.add_argument(
+        "--max-borderline",
+        type=int,
+        default=DEFAULT_MAX_BORDERLINE,
+        help="Max near-miss candidates appended with approved=0 for manual review (default: 60).",
+    )
 
     args = parser.parse_args()
 
@@ -849,6 +1051,7 @@ def main() -> None:
         candidates_out=args.candidates_out,
         min_price_ratio=args.min_price_ratio,
         min_fuzzy_score=args.min_fuzzy_score,
+        max_borderline=args.max_borderline,
     )
 
 

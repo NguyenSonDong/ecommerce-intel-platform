@@ -137,6 +137,15 @@ class TestLayer2CategoryAndPriceGate:
             "Tai nghe chụp tai Bluetooth Sennheiser Accentum Wireless",
             "Tai nghe Bluetooth chống ồn SENNHEISER Accentum True Wireless",
         )
+        assert specs_compatible(
+            "power_bank",
+            "Sạc dự phòng Energizer 20,000mAh UE20012PQ",
+            "Pin sạc dự phòng Energizer UE20012PQ 20.000mAh",
+        )
+        assert not version_and_variant_compatible(
+            "Chuột Không Dây Logitech MX Master 4 for Mac",
+            "Chuột không dây Logitech MX Master 3S For Mac",
+        )
 
 
 class TestLayer3MatchingAndMappingExport:
@@ -296,3 +305,121 @@ class TestLayer3MatchingAndMappingExport:
 
         assert len(candidates) == 1
         assert candidates.iloc[0]["retail_sku"] == "CPS61818"
+
+    def test_matches_both_cellphones_and_fptshop_under_same_canonical_id(
+        self, tmp_path
+    ) -> None:
+        tiki_df = pd.DataFrame(
+            [
+                {
+                    "product_id": 276412583,
+                    "spid": 1001,
+                    "name": "Tai nghe Bluetooth True Wireless Sony WF-C510 - Hàng chính hãng",
+                    "brand_name": "Sony",
+                    "category": "wireless_earbuds",
+                    "price": 795_000,
+                }
+            ]
+        )
+        retail_df = pd.DataFrame(
+            [
+                {
+                    "retail_source": "cellphones",
+                    "retail_sku": "CPS89562",
+                    "product_name": "Tai nghe Bluetooth True Wireless Sony WF-C510",
+                    "brand_name": "Sony",
+                    "category": "wireless_earbuds",
+                    "sale_price": 790_000,
+                },
+                {
+                    "retail_source": "fptshop",
+                    "retail_sku": "FPT009123",
+                    "product_name": "Tai nghe Bluetooth Sony WF-C510",
+                    "brand_name": "Sony",
+                    "category": "wireless_earbuds",
+                    "sale_price": 820_000,
+                },
+            ]
+        )
+
+        candidates = find_match_candidates(tiki_df, retail_df)
+
+        assert len(candidates) == 2
+        assert set(candidates["retail_source"]) == {"cellphones", "fptshop"}
+        assert list(candidates["canonical_product_id"]) == ["CP_0001", "CP_0001"]
+
+        out_csv = tmp_path / "dim_product_mapping.csv"
+        export_dim_product_mapping(candidates, output_path=out_csv, verified_by="TV2")
+        exported = pd.read_csv(out_csv, encoding="utf-8")
+
+        assert len(exported) == 3
+        assert set(exported["source"]) == {"tiki", "cellphones", "fptshop"}
+        assert (exported["canonical_product_id"] == "CP_0001").all()
+
+    def test_appends_borderline_review_candidates_as_unapproved(self) -> None:
+        tiki_df = pd.DataFrame(
+            [
+                {
+                    "product_id": 1001,
+                    "spid": 1,
+                    "name": "Tai nghe Bluetooth True Wireless Sony WF-C510",
+                    "brand_name": "Sony",
+                    "category": "wireless_earbuds",
+                    "price": 1_000_000,
+                },
+                {
+                    "product_id": 1002,
+                    "spid": 2,
+                    "name": "[NEW ARRIVAL] Tai nghe Bluetooth Marshall Major V - Pin 100h",
+                    "brand_name": "Marshall",
+                    "category": "wireless_earbuds",
+                    "price": 4_000_000,
+                },
+                {
+                    "product_id": 1003,
+                    "spid": 3,
+                    "name": "Tai nghe Bluetooth True Wireless QCY H3 Lite",
+                    "brand_name": "QCY",
+                    "category": "wireless_earbuds",
+                    "price": 1_000_000,
+                },
+            ]
+        )
+        retail_df = pd.DataFrame(
+            [
+                {
+                    "retail_source": "cellphones",
+                    "retail_sku": "CPS1",
+                    "product_name": "Tai nghe Bluetooth True Wireless Sony WF-C510",
+                    "brand_name": "Sony",
+                    "category": "wireless_earbuds",
+                    "sale_price": 950_000,
+                },
+                {
+                    "retail_source": "fptshop",
+                    "retail_sku": "FPT2",
+                    "product_name": "Tai nghe Bluetooth choàng đầu Marshall Major V",
+                    "brand_name": "Marshall",
+                    "category": "wireless_earbuds",
+                    "sale_price": 3_500_000,
+                },
+                {
+                    "retail_source": "cellphones",
+                    "retail_sku": "CPS3",
+                    "product_name": "Tai nghe Bluetooth True Wireless QCY H3 Lite",
+                    "brand_name": "QCY",
+                    "category": "wireless_earbuds",
+                    "sale_price": 550_000,
+                },
+            ]
+        )
+
+        candidates = find_match_candidates(tiki_df, retail_df, max_borderline=60)
+
+        assert len(candidates) == 2
+        row_strict = candidates[candidates["retail_sku"] == "CPS1"].iloc[0]
+        row_review = candidates[candidates["retail_sku"] == "FPT2"].iloc[0]
+        assert int(row_strict["approved"]) == 1
+        assert int(row_review["approved"]) == 0
+        assert "CPS3" not in set(candidates["retail_sku"])
+        assert find_match_candidates(tiki_df, retail_df, max_borderline=0).shape[0] == 1
