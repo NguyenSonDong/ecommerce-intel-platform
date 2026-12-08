@@ -16,11 +16,13 @@ from src.ingestion import tiki_extractor
 from src.ingestion.schemas import ProductCategory
 from src.ingestion.tiki_extractor import (
     CATEGORY_CONFIG,
+    CATEGORY_PRICE_RANGES,
     TikiBlockedError,
     TikiExtractionError,
     TikiExtractor,
     default_crawl_date,
     extract_tiki,
+    extract_tiki_reviews,
     main,
     parse_categories,
     parse_crawl_date,
@@ -810,3 +812,476 @@ def test_all_null_optional_columns_preserve_duckdb_types_across_partitions(
     assert col_types["rating_average"] == "DOUBLE"
     assert con.execute(f"SELECT COUNT(*) FROM read_parquet('{glob_pattern}')").fetchone()[0] == 2
     assert res_null.products_path.exists() and res_full.products_path.exists()
+
+
+def test_price_range_and_excluded_name_filtering_in_stage1_and_stage2(tmp_path: Path) -> None:
+    detail_calls: list[int] = []
+    widget_calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            cat = request.url.params["category"]
+            if cat == str(CATEGORY_CONFIG[ProductCategory.POWER_BANK][0]):
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": [
+                            {"id": 1001, "name": "Sạc dự phòng 100k", "price": 150_000},
+                            {"id": 1002, "name": "Sạc dự phòng 3.5M", "price": 3_500_000},
+                            {"id": 1003, "name": "Loa Soundbar mini", "price": 500_000},
+                            # No listing price -> must reach Stage 2
+                            {"id": 1004, "name": "Sạc dự phòng Anker 10000mAh"},
+                        ],
+                        "paging": {"current_page": 1, "last_page": 1},
+                    },
+                )
+            if cat == str(CATEGORY_CONFIG[ProductCategory.MECHANICAL_KEYBOARD][0]):
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": [
+                            # Omitted listing price so Stage 2 enforces >= 350k and excludes giả cơ
+                            {"id": 2001, "name": "Bàn phím cơ giá rẻ"},
+                            {"id": 2002, "name": "Bàn phím gaming K82"},
+                            {"id": 2003, "name": "Bàn phím cơ Keychron K2"},
+                        ],
+                        "paging": {"current_page": 1, "last_page": 1},
+                    },
+                )
+            if cat == str(CATEGORY_CONFIG[ProductCategory.MINI_BLUETOOTH_SPEAKER][0]):
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": [
+                            {"id": 3001, "name": "Loa mini dưới ngưỡng"},
+                            {"id": 3002, "name": "Loa JBL Go 4"},
+                        ],
+                        "paging": {"current_page": 1, "last_page": 1},
+                    },
+                )
+        if path.startswith("/api/v2/products/"):
+            pid = int(path.rsplit("/", 1)[-1])
+            detail_calls.append(pid)
+            overrides_map: dict[int, dict[str, Any]] = {
+                1004: {"name": "Pin sạc dự phòng Anker", "price": 690_000},
+                2001: {"name": "Bàn phím cơ mini", "price": 300_000},  # < 350k
+                2002: {"name": "Bàn phím giả cơ LED RGB", "price": 450_000},
+                2003: {
+                    "name": "Bàn phím cơ Keychron K2",
+                    "price": 1_890_000,
+                    "original_price": 2_190_000,
+                },
+                3001: {"name": "Loa Bluetooth mini", "price": 250_000},  # < 300k
+                3002: {"name": "Loa Bluetooth JBL Go 4", "price": 990_000},
+            }
+            payload = _detail_payload(
+                pid,
+                current_seller={"id": 5000 + pid, "name": "Official", "product_id": str(pid * 10)},
+                **overrides_map[pid],
+            )
+            return httpx.Response(200, json=payload)
+        if path == "/shopping/v2/widgets/seller":
+            widget_calls.append(int(request.url.params["seller_id"]))
+            return httpx.Response(
+                200, json={"data": {"seller": {"id": widget_calls[-1], "is_official": True}}}
+            )
+        return httpx.Response(404)
+
+    res = extract_tiki(
+        crawl_date=date(2026, 12, 8),
+        categories=[
+            ProductCategory.POWER_BANK,
+            ProductCategory.MECHANICAL_KEYBOARD,
+            ProductCategory.MINI_BLUETOOTH_SPEAKER,
+        ],
+        skip_reviews=True,
+        output_dir=tmp_path,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+    )
+
+    assert CATEGORY_PRICE_RANGES[ProductCategory.POWER_BANK] == (200_000, 3_000_000)
+    assert [p.product_id for p in res.products] == [1004, 2003, 3002]
+    # Stage 1 filtered 1001, 1002, 1003 before detail calls; Stage 2 filtered 2001, 2002, 3001
+    # before calling widgets/seller.
+    assert set(detail_calls) == {1004, 2001, 2002, 2003, 3001, 3002}
+    assert widget_calls == [6004, 7003, 8002]
+
+
+def test_per_category_incremental_save_and_resume_after_block(tmp_path: Path) -> None:
+    listing_calls: list[str] = []
+    block_power_bank = True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            cat = request.url.params["category"]
+            listing_calls.append(cat)
+            if cat == str(CATEGORY_CONFIG[ProductCategory.WIRELESS_EARBUDS][0]):
+                return httpx.Response(200, json=_listing_payload([1101], page=1, last_page=1))
+            if cat == str(CATEGORY_CONFIG[ProductCategory.POWER_BANK][0]):
+                pids = [1201, 1202, 1203] if block_power_bank else [1201]
+                return httpx.Response(200, json=_listing_payload(pids, page=1, last_page=1))
+        if path.startswith("/api/v2/products/"):
+            pid = int(path.rsplit("/", 1)[-1])
+            if pid >= 1200 and block_power_bank:
+                return httpx.Response(403, text="Forbidden")
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    pid,
+                    current_seller={
+                        "id": 1,
+                        "name": "Tiki Trading",
+                        "product_id": str(pid * 10),
+                        "is_official": True,
+                    },
+                ),
+            )
+        return httpx.Response(404)
+
+    with TikiExtractor(
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+        target_per_category=1,
+        max_consecutive_blocks=3,
+    ) as extractor:
+        with pytest.raises(TikiBlockedError):
+            extractor.run(
+                crawl_date=date(2026, 12, 8),
+                categories=[ProductCategory.WIRELESS_EARBUDS, ProductCategory.POWER_BANK],
+                skip_reviews=True,
+                output_dir=tmp_path,
+            )
+
+    products_file = tmp_path / "crawl_date=2026-12-08" / "products.parquet"
+    assert products_file.exists()
+    assert pq.ParquetFile(products_file).read().num_rows == 1
+
+    # Resume with power_bank unblocked: wireless_earbuds must not be re-fetched.
+    block_power_bank = False
+    listing_calls.clear()
+    resumed = extract_tiki(
+        crawl_date=date(2026, 12, 8),
+        categories=[ProductCategory.WIRELESS_EARBUDS, ProductCategory.POWER_BANK],
+        skip_reviews=True,
+        output_dir=tmp_path,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+        target_per_category=1,
+        resume=True,
+    )
+    assert listing_calls == [str(CATEGORY_CONFIG[ProductCategory.POWER_BANK][0])]
+    assert [p.product_id for p in resumed.products] == [1101, 1201]
+
+
+def test_reviews_only_skips_stage1_stage2_prioritizes_mapped_and_preserves_products(
+    tmp_path: Path,
+) -> None:
+    def seed_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": 4001, "name": "Chuột unmapped"},
+                        {"id": 4002, "name": "Chuột mapped"},
+                        {"id": 4003, "name": "Chuột zero review"},
+                    ],
+                    "paging": {"current_page": 1, "last_page": 1},
+                },
+            )
+        if path.startswith("/api/v2/products/"):
+            pid = int(path.rsplit("/", 1)[-1])
+            review_cnt = 0 if pid == 4003 else 5
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    pid,
+                    price=1_000_000,
+                    review_count=review_cnt,
+                    current_seller={
+                        "id": 1,
+                        "name": "Tiki Trading",
+                        "product_id": str(pid * 10),
+                        "is_official": True,
+                    },
+                ),
+            )
+        return httpx.Response(404)
+
+    seed = extract_tiki(
+        crawl_date=date(2026, 12, 8),
+        categories=[ProductCategory.WIRELESS_MOUSE],
+        skip_reviews=True,
+        output_dir=tmp_path,
+        transport=httpx.MockTransport(seed_handler),
+        sleep_fn=lambda _: None,
+        target_per_category=3,
+    )
+    # Inject extra out-of-range & excluded rows directly into products.parquet to verify
+    # reviews-only filters legacy Bronze files as well.
+    legacy_products = list(seed.products) + [
+        seed.products[0].model_copy(update={"product_id": 4004, "price": 100_000}),
+        seed.products[0].model_copy(
+            update={
+                "product_id": 4005,
+                "category": ProductCategory.MECHANICAL_KEYBOARD,
+                "name": "Bàn phím giả cơ RGB",
+                "price": 500_000,
+            }
+        ),
+    ]
+    tiki_extractor._write_products_parquet(
+        products=legacy_products,
+        output_dir=tmp_path,
+        crawl_date=date(2026, 12, 8),
+    )
+    products_before = seed.products_path.read_bytes()
+
+    mapping_csv = tmp_path / "dim_product_mapping.csv"
+    mapping_csv.write_text(
+        "canonical_product_id,source,platform_product_id,canonical_name,category,brand_name,"
+        "match_confidence,verified_by\n"
+        "CP_0001,tiki,4002,Chuột mapped,wireless_mouse,Logitech,1.0,TV2\n"
+        "CP_0001,cellphones,CPS123,Chuột mapped,wireless_mouse,Logitech,1.0,TV2\n",
+        encoding="utf-8",
+    )
+
+    review_order: list[str] = []
+
+    def review_only_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path in ("/api/personalish/v1/blocks/listings",) or path.startswith("/api/v2/products/"):
+            raise AssertionError(f"Stage 1/2 endpoint must not be called: {path}")
+        if path == "/api/v2/reviews":
+            pid = request.url.params["product_id"]
+            review_order.append(pid)
+            rid = 80000 + int(pid)
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        _review_payload(
+                            rid,
+                            int(pid),
+                            int(request.url.params["spid"]),
+                            seller={"id": 1},
+                            content=f"Review cho {pid}",
+                        )
+                    ],
+                    "paging": {"current_page": 1, "last_page": 1},
+                },
+            )
+        return httpx.Response(404)
+
+    rev_res = extract_tiki_reviews(
+        crawl_date=date(2026, 12, 8),
+        output_dir=tmp_path,
+        mapping_path=mapping_csv,
+        transport=httpx.MockTransport(review_only_handler),
+        sleep_fn=lambda _: None,
+    )
+
+    assert review_order == ["4002", "4001"]
+    assert [r.product_id for r in rev_res.reviews] == [4002, 4001]
+    assert rev_res.products == []
+    assert seed.products_path.read_bytes() == products_before
+    assert rev_res.reviews_path is not None and rev_res.reviews_path.exists()
+
+    # Resume skips products that already yielded reviews (no new HTTP calls needed).
+    review_order.clear()
+    resumed_rev = extract_tiki_reviews(
+        crawl_date=date(2026, 12, 8),
+        output_dir=tmp_path,
+        mapping_path=mapping_csv,
+        resume=True,
+        transport=httpx.MockTransport(review_only_handler),
+        sleep_fn=lambda _: None,
+    )
+    assert review_order == []
+    assert [r.review_id for r in resumed_rev.reviews] == [84002, 84001]
+
+    # Missing products.parquet fails fast with TikiExtractionError.
+    with pytest.raises(TikiExtractionError):
+        extract_tiki_reviews(
+            crawl_date=date(2026, 12, 9),
+            output_dir=tmp_path,
+            transport=httpx.MockTransport(review_only_handler),
+            sleep_fn=lambda _: None,
+        )
+
+
+def test_cli_new_flags_target_resume_reviews_only_and_validation(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    captured_products: dict[str, Any] = {}
+    captured_reviews: dict[str, Any] = {}
+
+    def fake_extract_tiki(**kwargs: Any) -> tiki_extractor.ExtractionResult:
+        captured_products.update(kwargs)
+        out = tmp_path / "crawl_date=2026-12-08" / "products.parquet"
+        return tiki_extractor.ExtractionResult(
+            crawl_date=kwargs["crawl_date"],
+            products=[],
+            reviews=[],
+            products_path=out,
+            reviews_path=None,
+        )
+
+    def fake_extract_reviews(**kwargs: Any) -> tiki_extractor.ExtractionResult:
+        captured_reviews.update(kwargs)
+        out = tmp_path / "crawl_date=2026-12-08" / "products.parquet"
+        rev = tmp_path / "crawl_date=2026-12-08" / "reviews.parquet"
+        return tiki_extractor.ExtractionResult(
+            crawl_date=kwargs["crawl_date"],
+            products=[],
+            reviews=[],
+            products_path=out,
+            reviews_path=rev,
+        )
+
+    monkeypatch.setattr(tiki_extractor, "extract_tiki", fake_extract_tiki)
+    monkeypatch.setattr(tiki_extractor, "extract_tiki_reviews", fake_extract_reviews)
+
+    exit_code = main(
+        [
+            "--crawl-date",
+            "2026-12-08",
+            "--skip-reviews",
+            "--target-per-category",
+            "250",
+            "--resume",
+        ]
+    )
+    assert exit_code == 0
+    assert captured_products["target_per_category"] == 250
+    assert captured_products["resume"] is True
+    assert captured_products["skip_reviews"] is True
+    assert captured_products["hybrid_discovery"] is True
+
+    assert main(["--crawl-date", "2026-12-08", "--reviews-only", "--resume"]) == 0
+    assert captured_reviews["crawl_date"] == date(2026, 12, 8)
+    assert captured_reviews["resume"] is True
+
+    with pytest.raises(SystemExit) as bad_target:
+        main(["--target-per-category", "0"])
+    assert bad_target.value.code != 0
+
+    with pytest.raises(SystemExit) as conflict_flags:
+        main(["--skip-reviews", "--reviews-only"])
+    assert conflict_flags.value.code != 0
+
+
+def test_hybrid_discovery_brand_first_capped_then_top_seller(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        tiki_extractor,
+        "OVERLAP_BRAND_QUERIES",
+        {ProductCategory.POWER_BANK: ("baseus",)},
+    )
+    listing_params: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            params = dict(request.url.params)
+            listing_params.append(params)
+            if params.get("q") == "baseus":
+                return httpx.Response(200, json=_listing_payload([11, 12, 13], page=1, last_page=1))
+            return httpx.Response(
+                200, json=_listing_payload([21, 22, 23, 24], page=1, last_page=1)
+            )
+        if path.startswith("/api/v2/products/"):
+            pid = int(path.rsplit("/", 1)[-1])
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    pid,
+                    current_seller={
+                        "id": 1,
+                        "name": "Tiki Trading",
+                        "product_id": str(pid * 10),
+                        "is_official": True,
+                    },
+                ),
+            )
+        return httpx.Response(404)
+
+    res = extract_tiki(
+        crawl_date=date(2026, 12, 8),
+        categories=[ProductCategory.POWER_BANK],
+        skip_reviews=True,
+        output_dir=tmp_path,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+        target_per_category=4,
+        hybrid_discovery=True,
+    )
+
+    assert [p.product_id for p in res.products] == [11, 12, 21, 22]
+    assert listing_params
+    assert all(p.get("sort") == "top_seller" for p in listing_params)
+    assert any(p.get("q") == "baseus" for p in listing_params)
+
+
+def test_hybrid_keyboard_extra_category_1830_filters_wired_membrane(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tiki_extractor, "OVERLAP_BRAND_QUERIES", {})
+    detail_calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/personalish/v1/blocks/listings":
+            cat = request.url.params["category"]
+            if cat == "5267":
+                return httpx.Response(200, json=_listing_payload([31], page=1, last_page=1))
+            if cat == "1830":
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": [
+                            {"id": 41, "name": "Bàn phím có dây Logitech K120"},
+                            {"id": 42, "name": "Bàn phím không dây Logitech K380"},
+                            {"id": 43, "name": "Bàn phím cơ Rapoo V500"},
+                        ],
+                        "paging": {"current_page": 1, "last_page": 1},
+                    },
+                )
+        if path.startswith("/api/v2/products/"):
+            pid = int(path.rsplit("/", 1)[-1])
+            detail_calls.append(pid)
+            return httpx.Response(
+                200,
+                json=_detail_payload(
+                    pid,
+                    current_seller={
+                        "id": 1,
+                        "name": "Tiki Trading",
+                        "product_id": str(pid * 10),
+                        "is_official": True,
+                    },
+                ),
+            )
+        return httpx.Response(404)
+
+    res = extract_tiki(
+        crawl_date=date(2026, 12, 8),
+        categories=[ProductCategory.MECHANICAL_KEYBOARD],
+        skip_reviews=True,
+        output_dir=tmp_path,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+        target_per_category=10,
+        hybrid_discovery=True,
+    )
+
+    assert [p.product_id for p in res.products] == [31, 42, 43]
+    assert 41 not in detail_calls
