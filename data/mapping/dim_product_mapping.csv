@@ -1,93 +1,285 @@
 canonical_product_id,source,platform_product_id,canonical_name,category,brand_name,match_confidence,verified_by
-CP_0001,tiki,279275540,Bàn phím cơ Asus Tuf Gaming K3 Gen II,mechanical_keyboard,ASUS,1.0,TV2
-CP_0001,cellphones,CPS88772,Bàn phím cơ Asus Tuf Gaming K3 Gen II,mechanical_keyboard,ASUS,1.0,TV2
-CP_0002,tiki,279362211,Bàn phím không dây Logitech Wave Keys Ergonomic,mechanical_keyboard,Logitech,1.0,TV2
-CP_0002,cellphones,CPS71704,Bàn phím không dây Logitech Wave Keys Ergonomic,mechanical_keyboard,Logitech,1.0,TV2
-CP_0003,tiki,93931233,Bàn phím cơ Logitech G512 GX RGB,mechanical_keyboard,Logitech,0.8772,TV2
-CP_0003,cellphones,CPS33716,Bàn phím cơ Logitech G512 GX RGB,mechanical_keyboard,Logitech,0.8772,TV2
-CP_0004,tiki,279224275,Loa Bluetooth Alpha Works AW-W89,mini_bluetooth_speaker,Alpha Works,1.0,TV2
-CP_0004,cellphones,CPS113519,Loa Bluetooth Alpha Works AW-W89,mini_bluetooth_speaker,Alpha Works,1.0,TV2
-CP_0005,tiki,275577016,Loa Bluetooth Sony ULT Field 1,mini_bluetooth_speaker,Sony,1.0,TV2
-CP_0005,cellphones,CPS84802,Loa Bluetooth Sony ULT Field 1,mini_bluetooth_speaker,Sony,1.0,TV2
-CP_0006,tiki,278968793,Loa Bluetooth JBL Grip,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0006,cellphones,CPS117854,Loa Bluetooth JBL Grip,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0007,tiki,271966725,Loa Bluetooth Sony SRS-XB100 Extra Bass,mini_bluetooth_speaker,Sony,1.0,TV2
-CP_0007,cellphones,CPS64723,Loa Bluetooth Sony SRS-XB100 Extra Bass,mini_bluetooth_speaker,Sony,1.0,TV2
-CP_0008,tiki,200817773,Loa Bluetooth Divoom DiToo Pro,mini_bluetooth_speaker,Divoom,1.0,TV2
-CP_0008,cellphones,CPS125909,Loa Bluetooth Divoom DiToo Pro,mini_bluetooth_speaker,Divoom,1.0,TV2
-CP_0009,tiki,277872369,Loa Bluetooth JBL Flip 7,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0009,cellphones,CPS42524,Loa Bluetooth JBL Flip 7,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0010,tiki,182850304,Loa Bluetooth Edifier R1080BT,mini_bluetooth_speaker,Edifier,1.0,TV2
-CP_0010,cellphones,CPS58953,Loa Bluetooth Edifier R1080BT,mini_bluetooth_speaker,Edifier,1.0,TV2
-CP_0011,tiki,277870949,Loa Bluetooth JBL Charge 6,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0011,cellphones,CPS42484,Loa Bluetooth JBL Charge 6,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0012,tiki,279289041,Loa Bluetooth Anker Soundcore Boom Go 3i,mini_bluetooth_speaker,Anker,1.0,TV2
-CP_0012,cellphones,CPS124884,Loa Bluetooth Anker Soundcore Boom Go 3i,mini_bluetooth_speaker,Anker,1.0,TV2
-CP_0013,tiki,275761136,Loa Bluetooth JBL Go 4,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0013,cellphones,CPS60826,Loa Bluetooth JBL Go 4,mini_bluetooth_speaker,JBL,1.0,TV2
-CP_0014,tiki,276747066,Loa Bluetooth Anker Soundcore Select 4 Go - A31X1,mini_bluetooth_speaker,Anker,1.0,TV2
-CP_0014,cellphones,CPS92994,Loa Bluetooth Anker Soundcore Select 4 Go - A31X1,mini_bluetooth_speaker,Anker,1.0,TV2
-CP_0015,tiki,277312873,Loa Bluetooth Energizer tích hợp pin dự phòng BTS065BK,mini_bluetooth_speaker,Energizer,0.9184,TV2
-CP_0015,cellphones,CPS100889,Loa Bluetooth Energizer tích hợp pin dự phòng BTS065BK,mini_bluetooth_speaker,Energizer,0.9184,TV2
-CP_0016,tiki,278677720,Pin sạc dự phòng Anker Maggo A1654 1C 15W 10000mAh,power_bank,Anker,1.0,TV2
-CP_0016,cellphones,CPS85668,Pin sạc dự phòng Anker Maggo A1654 1C 15W 10000mAh,power_bank,Anker,1.0,TV2
-CP_0017,tiki,279278025,Pin dự phòng Magsafe Aukey 5000mAh 20W 1C QI2 PB-MS07A,power_bank,Aukey,0.9714,TV2
-CP_0017,cellphones,CPS130412,Pin dự phòng Magsafe Aukey 5000mAh 20W 1C QI2 PB-MS07A,power_bank,Aukey,0.9714,TV2
-CP_0018,tiki,277857264,Pin sạc dự phòng Anker Maggo A1664 Qi2 10000mAh 15W 1C,power_bank,Anker,0.9615,TV2
-CP_0018,cellphones,CPS93592,Pin sạc dự phòng Anker Maggo A1664 Qi2 10000mAh 15W 1C,power_bank,Anker,0.9615,TV2
-CP_0019,tiki,279408084,Pin sạc dự phòng Anker Prime A110B 20000mAh 220W có màn hình LED,power_bank,Anker,0.9398,TV2
-CP_0019,cellphones,CPS117401,Pin sạc dự phòng Anker Prime A110B 20000mAh 220W có màn hình LED,power_bank,Anker,0.9398,TV2
-CP_0020,tiki,277425032,Pin sạc dự phòng Xiaomi Lite BHR9350GL 2A1C 10000mAh 22.5W,power_bank,Xiaomi,0.9247,TV2
-CP_0020,cellphones,CPS118121,Pin sạc dự phòng Xiaomi Lite BHR9350GL 2A1C 10000mAh 22.5W,power_bank,Xiaomi,0.9247,TV2
-CP_0021,tiki,279278036,Pin sạc dự phòng Aukey PB-Y63 Spark Mega 27600mAh 140W,power_bank,Aukey,0.8866,TV2
-CP_0021,cellphones,CPS114130,Pin sạc dự phòng Aukey PB-Y63 Spark Mega 27600mAh 140W,power_bank,Aukey,0.8866,TV2
-CP_0022,tiki,279408089,Pin sạc dự phòng Anker A110E 20000mAh 22.5W tích hợp cáp USB-C,power_bank,Anker,0.8411,TV2
-CP_0022,cellphones,CPS116094,Pin sạc dự phòng Anker A110E 20000mAh 22.5W tích hợp cáp USB-C,power_bank,Anker,0.8411,TV2
-CP_0023,tiki,279325128,Pin sạc dự phòng Xiaomi lite 2A1C 10.000mAh 22.5W,power_bank,Xiaomi,0.835,TV2
-CP_0023,cellphones,CPS101075,Pin sạc dự phòng Xiaomi lite 2A1C 10.000mAh 22.5W,power_bank,Xiaomi,0.835,TV2
-CP_0024,tiki,279104134,Pin sạc dự phòng Cuktech 15 Air PB150S có màn hình Led 15000mAh 100W,power_bank,Cuktech,0.8276,TV2
-CP_0024,cellphones,CPS110682,Pin sạc dự phòng Cuktech 15 Air PB150S có màn hình Led 15000mAh 100W,power_bank,Cuktech,0.8276,TV2
-CP_0025,tiki,276412583,Tai nghe Bluetooth True Wireless Sony WF-C510,wireless_earbuds,Sony,1.0,TV2
-CP_0025,cellphones,CPS89562,Tai nghe Bluetooth True Wireless Sony WF-C510,wireless_earbuds,Sony,1.0,TV2
-CP_0026,tiki,279705241,Tai nghe Bluetooth Apple AirPods 5 2026 Sạc Có Dây (MKFW4),wireless_earbuds,Apple Chính hãng,1.0,TV2
-CP_0026,cellphones,CPS141716,Tai nghe Bluetooth Apple AirPods 5 2026 Sạc Có Dây (MKFW4),wireless_earbuds,Apple Chính hãng,1.0,TV2
-CP_0027,tiki,279323604,Tai nghe Bluetooth True Wireless Xiaomi Redmi Buds 6 Play,wireless_earbuds,Xiaomi,1.0,TV2
-CP_0027,cellphones,CPS90852,Tai nghe Bluetooth True Wireless Xiaomi Redmi Buds 6 Play,wireless_earbuds,Xiaomi,1.0,TV2
-CP_0028,tiki,279324994,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Pro,wireless_earbuds,Xiaomi,1.0,TV2
-CP_0028,cellphones,CPS123159,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Pro,wireless_earbuds,Xiaomi,1.0,TV2
-CP_0029,tiki,276733471,Tai nghe Bluetooth True Wireless JBL Wave Beam 2,wireless_earbuds,JBL,1.0,TV2
-CP_0029,cellphones,CPS94468,Tai nghe Bluetooth True Wireless JBL Wave Beam 2,wireless_earbuds,JBL,1.0,TV2
-CP_0030,tiki,276117054,Tai nghe Bluetooth Apple AirPods 4 | Chính hãng Apple Việt Nam,wireless_earbuds,Apple Chính hãng,1.0,TV2
-CP_0030,cellphones,CPS90173,Tai nghe Bluetooth Apple AirPods 4 | Chính hãng Apple Việt Nam,wireless_earbuds,Apple Chính hãng,1.0,TV2
-CP_0031,tiki,271820472,Tai nghe Bluetooth True Wireless Anker Soundcore R50i A3949,wireless_earbuds,Anker,1.0,TV2
-CP_0031,cellphones,CPS68415,Tai nghe Bluetooth True Wireless Anker Soundcore R50i A3949,wireless_earbuds,Anker,1.0,TV2
-CP_0032,tiki,279323613,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Active,wireless_earbuds,Xiaomi,0.9157,TV2
-CP_0032,cellphones,CPS124893,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Active,wireless_earbuds,Xiaomi,0.9157,TV2
-CP_0033,tiki,276952004,Tai nghe không dây JBL Tune Beam 2 Ghost,wireless_earbuds,JBL,0.8571,TV2
-CP_0033,cellphones,CPS95117,Tai nghe không dây JBL Tune Beam 2 Ghost,wireless_earbuds,JBL,0.8571,TV2
-CP_0034,tiki,276732259,Tai nghe không dây JBL Tune Beam 2,wireless_earbuds,JBL,0.8276,TV2
-CP_0034,cellphones,CPS95044,Tai nghe không dây JBL Tune Beam 2,wireless_earbuds,JBL,0.8276,TV2
-CP_0035,tiki,262463239,Chuột không dây Logitech MX Anywhere 3S,wireless_mouse,Logitech,1.0,TV2
-CP_0035,cellphones,CPS69550,Chuột không dây Logitech MX Anywhere 3S,wireless_mouse,Logitech,1.0,TV2
-CP_0036,tiki,168791800,Chuột không dây Logitech Signature M650 Size L,wireless_mouse,Logitech,1.0,TV2
-CP_0036,cellphones,CPS47187,Chuột không dây Logitech Signature M650 Size L,wireless_mouse,Logitech,1.0,TV2
-CP_0037,tiki,271696859,Chuột không dây Bluetooth Logitech Pebble M350S,wireless_mouse,Logitech,1.0,TV2
-CP_0037,cellphones,CPS68538,Chuột không dây Bluetooth Logitech Pebble M350S,wireless_mouse,Logitech,1.0,TV2
-CP_0038,tiki,188685608,Chuột không dây Logitech MX Master 3S,wireless_mouse,Logitech,1.0,TV2
-CP_0038,cellphones,CPS61818,Chuột không dây Logitech MX Master 3S,wireless_mouse,Logitech,1.0,TV2
-CP_0039,tiki,218751200,Chuột không dây Logitech Lift Vertical,wireless_mouse,Logitech,1.0,TV2
-CP_0039,cellphones,CPS47097,Chuột không dây Logitech Lift Vertical,wireless_mouse,Logitech,1.0,TV2
-CP_0040,tiki,275863819,Chuột không dây HP 280 Silent,wireless_mouse,HP,1.0,TV2
-CP_0040,cellphones,CPS144538,Chuột không dây HP 280 Silent,wireless_mouse,HP,1.0,TV2
-CP_0041,tiki,121242735,Chuột không dây Logitech M185,wireless_mouse,Logitech,1.0,TV2
-CP_0041,cellphones,CPS15168,Chuột không dây Logitech M185,wireless_mouse,Logitech,1.0,TV2
-CP_0042,tiki,299431,Chuột không dây Logitech M221,wireless_mouse,Logitech,1.0,TV2
-CP_0042,cellphones,CPS33615,Chuột không dây Logitech M221,wireless_mouse,Logitech,1.0,TV2
-CP_0043,tiki,160305888,Chuột không dây Logitech M331,wireless_mouse,Logitech,1.0,TV2
-CP_0043,cellphones,CPS14134,Chuột không dây Logitech M331,wireless_mouse,Logitech,1.0,TV2
-CP_0044,tiki,176899932,Chuột không dây Logitech Signature M650 Size M,wireless_mouse,Logitech,0.9176,TV2
-CP_0044,cellphones,CPS43366,Chuột không dây Logitech Signature M650 Size M,wireless_mouse,Logitech,0.9176,TV2
-CP_0045,tiki,144803533,Chuột không dây Logitech Pop Mouse With Emoji,wireless_mouse,Logitech,0.8764,TV2
-CP_0045,cellphones,CPS93055,Chuột không dây Logitech Pop Mouse With Emoji,wireless_mouse,Logitech,0.8764,TV2
-CP_0046,tiki,279121452,Chuột không dây Logitech MX Master 4,wireless_mouse,Logitech,0.8387,TV2
-CP_0046,cellphones,CPS115801,Chuột không dây Logitech MX Master 4,wireless_mouse,Logitech,0.8387,TV2
+CP_0001,tiki,276335178,Bàn phím không dây Logitech Pop Icon Keys,mechanical_keyboard,Logitech,1.0,TV2
+CP_0001,cellphones,CPS93074,Bàn phím không dây Logitech Pop Icon Keys,mechanical_keyboard,Logitech,1.0,TV2
+CP_0001,fptshop,FPT912687,Bàn phím không dây Logitech Pop Icon,mechanical_keyboard,Logitech,1.0,TV2
+CP_0002,tiki,279555830,Bàn phím Bluetooth iCore IBK100,mechanical_keyboard,Icore,1.0,TV2
+CP_0002,fptshop,FPT908512,Bàn phím Bluetooth iCore IBK100,mechanical_keyboard,Icore,1.0,TV2
+CP_0003,tiki,279554350,Bàn phím cơ không dây ICORE G981,mechanical_keyboard,Icore,1.0,TV2
+CP_0003,fptshop,FPT898296,Bàn phím cơ không dây ICORE G981,mechanical_keyboard,Icore,1.0,TV2
+CP_0004,tiki,72746857,Bàn phím Bluetooth Logitech K580,mechanical_keyboard,Logitech,1.0,TV2
+CP_0004,cellphones,CPS33645,Bàn phím Bluetooth Logitech K580,mechanical_keyboard,Logitech,1.0,TV2
+CP_0004,fptshop,FPT883976,Bàn Phím Không Dây Bluetooth Logitech K580 Đen,mechanical_keyboard,Logitech,1.0,TV2
+CP_0005,tiki,141673064,Bàn phím không dây Logitech MX Keys mini,mechanical_keyboard,Logitech,1.0,TV2
+CP_0005,cellphones,CPS40376,Bàn phím không dây Logitech MX Keys mini,mechanical_keyboard,Logitech,1.0,TV2
+CP_0006,tiki,277481895,Bàn phím không dây Bluetooth Logitech Keys-To-Go 2,mechanical_keyboard,Logitech,1.0,TV2
+CP_0006,cellphones,CPS117656,Bàn phím không dây Bluetooth Logitech Keys-To-Go 2,mechanical_keyboard,Logitech,1.0,TV2
+CP_0007,tiki,279555792,Bàn phím cơ có dây iCore GK05,mechanical_keyboard,Icore,1.0,TV2
+CP_0007,fptshop,FPT918482,Bàn phím cơ có dây iCore GK05,mechanical_keyboard,Icore,1.0,TV2
+CP_0008,tiki,279584043,Bàn phím không dây Philips SPK6368,mechanical_keyboard,Philips,1.0,TV2
+CP_0008,fptshop,FPT928745,Bàn phím không dây Philips SPK6368,mechanical_keyboard,Philips,1.0,TV2
+CP_0009,tiki,279275540,Bàn phím cơ Asus Tuf Gaming K3 Gen II,mechanical_keyboard,ASUS,1.0,TV2
+CP_0009,cellphones,CPS88772,Bàn phím cơ Asus Tuf Gaming K3 Gen II,mechanical_keyboard,ASUS,1.0,TV2
+CP_0010,tiki,273155762,Bàn phím Bluetooth công thái học Logitech Wave Keys,mechanical_keyboard,Logitech,1.0,TV2
+CP_0010,fptshop,FPT908716,Bàn phím Bluetooth công thái học Logitech Wave Keys,mechanical_keyboard,Logitech,1.0,TV2
+CP_0011,tiki,359483,Bàn phím không dây Logitech K270,mechanical_keyboard,Logitech,1.0,TV2
+CP_0011,cellphones,CPS13788,Bàn phím không dây Logitech K270,mechanical_keyboard,Logitech,1.0,TV2
+CP_0012,tiki,279696237,Bàn phím cơ Dareu EK87L V2 (Không Led) Dream Switch,mechanical_keyboard,DAREU,1.0,TV2
+CP_0012,cellphones,CPS82623,Bàn phím cơ Dareu EK87L V2 (Không Led) Dream Switch,mechanical_keyboard,DAREU,1.0,TV2
+CP_0013,tiki,196792795,Bàn phím không dây Logitech Signature K650,mechanical_keyboard,Logitech,1.0,TV2
+CP_0013,cellphones,CPS62879,Bàn phím không dây Logitech Signature K650,mechanical_keyboard,Logitech,1.0,TV2
+CP_0014,tiki,279362211,Bàn phím không dây Logitech Wave Keys Ergonomic,mechanical_keyboard,Logitech,1.0,TV2
+CP_0014,cellphones,CPS71704,Bàn phím không dây Logitech Wave Keys Ergonomic,mechanical_keyboard,Logitech,1.0,TV2
+CP_0015,tiki,271804234,Bàn phím Bluetooth Logitech Pebble Key 2 K380S,mechanical_keyboard,Logitech,0.9545,TV2
+CP_0015,cellphones,CPS68534,Bàn phím Bluetooth Logitech Pebble Key 2 K380S,mechanical_keyboard,Logitech,0.9545,TV2
+CP_0015,fptshop,FPT907694,Bàn phím Bluetooth Logitech K380s Đen,mechanical_keyboard,Logitech,0.9429,TV2
+CP_0016,tiki,169918550,Bàn phím cơ Logitech G512 GX RGB,mechanical_keyboard,Logitech,0.8966,TV2
+CP_0016,cellphones,CPS33716,Bàn phím cơ Logitech G512 GX RGB,mechanical_keyboard,Logitech,0.8966,TV2
+CP_0017,tiki,272061006,Bàn phím Bluetooth Logitech MX Keys S Fullsize Đen,mechanical_keyboard,Logitech,0.8916,TV2
+CP_0017,fptshop,FPT907703,Bàn phím Bluetooth Logitech MX Keys S Fullsize Đen,mechanical_keyboard,Logitech,0.8916,TV2
+CP_0018,tiki,275850392,Bàn phím không dây Bluetooth MicroPack K-310W,mechanical_keyboard,Micropack,0.875,TV2
+CP_0018,fptshop,FPT919378,Bàn phím không dây Bluetooth MicroPack K-310W,mechanical_keyboard,Micropack,0.875,TV2
+CP_0019,tiki,142238727,Bàn phím cơ không dây Logitech MX Mechanical Mini,mechanical_keyboard,Logitech,0.8333,TV2
+CP_0019,cellphones,CPS62883,Bàn phím cơ không dây Logitech MX Mechanical Mini,mechanical_keyboard,Logitech,0.8333,TV2
+CP_0020,tiki,191680220,Bàn phím cơ không dây Logitech Alto Keys K98M,mechanical_keyboard,Logitech,0.8312,TV2
+CP_0020,fptshop,FPT928556,Bàn phím cơ không dây Logitech Alto Keys K98M,mechanical_keyboard,Logitech,0.8312,TV2
+CP_0021,tiki,279310059,Bàn phím không dây Philips SPK6407,mechanical_keyboard,Philips,0.8276,TV2
+CP_0021,fptshop,FPT928746,Bàn phím không dây Philips SPK6407,mechanical_keyboard,Philips,0.8276,TV2
+CP_0022,tiki,279224275,Loa Bluetooth Alpha Works AW-W89,mini_bluetooth_speaker,Alpha Works,1.0,TV2
+CP_0022,cellphones,CPS113519,Loa Bluetooth Alpha Works AW-W89,mini_bluetooth_speaker,Alpha Works,1.0,TV2
+CP_0022,fptshop,FPT921846,Loa Bluetooth ALPHA WORKS AW-W89,mini_bluetooth_speaker,Alpha Works,1.0,TV2
+CP_0023,tiki,271966725,Loa Bluetooth Sony SRS-XB100 Extra Bass,mini_bluetooth_speaker,Sony,1.0,TV2
+CP_0023,cellphones,CPS64723,Loa Bluetooth Sony SRS-XB100 Extra Bass,mini_bluetooth_speaker,Sony,1.0,TV2
+CP_0024,tiki,275577016,Loa Bluetooth Sony ULT Field 1,mini_bluetooth_speaker,Sony,1.0,TV2
+CP_0024,cellphones,CPS84802,Loa Bluetooth Sony ULT Field 1,mini_bluetooth_speaker,Sony,1.0,TV2
+CP_0024,fptshop,FPT910544,Loa Bluetooth Sony ULT FIELD 1,mini_bluetooth_speaker,Sony,1.0,TV2
+CP_0025,tiki,278968793,Loa Bluetooth JBL Grip,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0025,cellphones,CPS117854,Loa Bluetooth JBL Grip,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0025,fptshop,FPT924162,Loa Bluetooth JBL GRIP,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0026,tiki,200817773,Loa Bluetooth Divoom DiToo Pro,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0026,cellphones,CPS125909,Loa Bluetooth Divoom DiToo Pro,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0027,tiki,271511413,Loa Bluetooth Sony SRS-XB100 Extra Bass,mini_bluetooth_speaker,Sony,1.0,TV2
+CP_0027,fptshop,FPT905042,Loa Bluetooth Sony SRS-XB100 Extra Bass,mini_bluetooth_speaker,Sony,1.0,TV2
+CP_0028,tiki,279444662,Loa Bluetooth Xiaomi Sound Play 18W,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0028,cellphones,CPS146239,Loa Bluetooth Xiaomi Sound Play 18W,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0028,fptshop,FPT933583,Loa Bluetooth Xiaomi Sound Play,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0029,tiki,278994891,Loa Bluetooth iCore BS28,mini_bluetooth_speaker,Icore,1.0,TV2
+CP_0029,fptshop,FPT924107,Loa Bluetooth iCore BS28,mini_bluetooth_speaker,Icore,1.0,TV2
+CP_0030,tiki,277872369,Loa Bluetooth JBL Flip 7,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0030,cellphones,CPS42524,Loa Bluetooth JBL Flip 7,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0030,fptshop,FPT917835,Loa Bluetooth JBL Flip 7,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0031,tiki,182850304,Loa Bluetooth Edifier R1080BT,mini_bluetooth_speaker,Edifier,1.0,TV2
+CP_0031,cellphones,CPS58953,Loa Bluetooth Edifier R1080BT,mini_bluetooth_speaker,Edifier,1.0,TV2
+CP_0032,tiki,275761136,Loa Bluetooth JBL Go 4,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0032,cellphones,CPS60826,Loa Bluetooth JBL Go 4,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0032,fptshop,FPT908480,Loa Bluetooth JBL Go 4,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0033,tiki,275543974,Loa Bluetooth JBL CLIP 5,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0033,fptshop,FPT909137,Loa Bluetooth JBL CLIP 5,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0034,tiki,279289041,Loa Bluetooth Anker Soundcore Boom Go 3i,mini_bluetooth_speaker,Anker,1.0,TV2
+CP_0034,cellphones,CPS124884,Loa Bluetooth Anker Soundcore Boom Go 3i,mini_bluetooth_speaker,Anker,1.0,TV2
+CP_0035,tiki,159646259,Loa Bluetooth Divoom Fairy-Ok,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0035,cellphones,CPS125903,Loa Bluetooth Divoom Fairy-Ok,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0036,tiki,279445143,Loa Bluetooth JBL Go 5,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0036,cellphones,CPS133682,Loa Bluetooth JBL Go 5,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0036,fptshop,FPT929115,Loa Bluetooth JBL Go 5,mini_bluetooth_speaker,JBL,1.0,TV2
+CP_0037,tiki,279304645,Loa Bluetooth Xiaomi Speaker Mini,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0037,cellphones,CPS94353,Loa Bluetooth Xiaomi Speaker Mini,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0038,tiki,276747066,Loa Bluetooth Anker Soundcore Select 4 Go - A31X1,mini_bluetooth_speaker,Anker,1.0,TV2
+CP_0038,cellphones,CPS92994,Loa Bluetooth Anker Soundcore Select 4 Go - A31X1,mini_bluetooth_speaker,Anker,1.0,TV2
+CP_0039,tiki,279710246,Loa Bluetooth Xiaomi Essential,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0039,cellphones,CPS136303,Loa Bluetooth Xiaomi Essential,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0039,fptshop,FPT932472,Loa Bluetooth Xiaomi Essential,mini_bluetooth_speaker,Xiaomi,1.0,TV2
+CP_0040,tiki,276342635,Loa Bluetooth Divoom Beetles-FM II,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0040,cellphones,CPS125931,Loa Bluetooth Divoom Beetles-FM II,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0041,tiki,96403483,Loa Bluetooth Divoom DiToo-Plus,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0041,cellphones,CPS125901,Loa Bluetooth Divoom DiToo-Plus,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0042,tiki,276387043,Loa Bluetooth Divoom - Spark-Pop,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0042,cellphones,CPS125929,Loa Bluetooth Divoom - Spark-Pop,mini_bluetooth_speaker,Divoom,1.0,TV2
+CP_0043,tiki,276814091,Loa Bluetooth Divoom SongBird-SE 2Mic,mini_bluetooth_speaker,Divoom,0.9275,TV2
+CP_0043,cellphones,CPS125956,Loa Bluetooth Divoom SongBird-SE 2Mic,mini_bluetooth_speaker,Divoom,0.9275,TV2
+CP_0044,tiki,277312873,Loa Bluetooth Energizer tích hợp pin dự phòng BTS065BK,mini_bluetooth_speaker,Energizer,0.9184,TV2
+CP_0044,cellphones,CPS100889,Loa Bluetooth Energizer tích hợp pin dự phòng BTS065BK,mini_bluetooth_speaker,Energizer,0.9184,TV2
+CP_0045,tiki,277942046,Pin sạc dự phòng Xiaomi 10000mAh 165W,power_bank,Xiaomi,1.0,TV2
+CP_0045,fptshop,FPT916047,Pin sạc dự phòng Xiaomi 10000mAh 165W,power_bank,Xiaomi,1.0,TV2
+CP_0046,tiki,278677720,Pin sạc dự phòng Anker Maggo A1654 1C 15W 10000mAh,power_bank,Anker,1.0,TV2
+CP_0046,cellphones,CPS85668,Pin sạc dự phòng Anker Maggo A1654 1C 15W 10000mAh,power_bank,Anker,1.0,TV2
+CP_0047,tiki,279278025,Pin dự phòng Magsafe Aukey 5000mAh 20W 1C QI2 PB-MS07A,power_bank,Aukey,0.9714,TV2
+CP_0047,cellphones,CPS130412,Pin dự phòng Magsafe Aukey 5000mAh 20W 1C QI2 PB-MS07A,power_bank,Aukey,0.9714,TV2
+CP_0047,fptshop,FPT928083,Pin sạc dự phòng Magsafe 5000mAh Aukey MS07A 20W,power_bank,Aukey,1.0,TV2
+CP_0048,tiki,249001101,Pin sạc dự phòng Energizer UE20012PQ 20.000mAh,power_bank,Energizer,1.0,TV2
+CP_0048,cellphones,CPS49718,Pin sạc dự phòng Energizer UE20012PQ 20.000mAh,power_bank,Energizer,1.0,TV2
+CP_0049,tiki,279858177,Pin sạc dự phòng 20000mAh Xiaomi PD QC 3.0 22.5W kèm Cáp Type C,power_bank,Xiaomi,1.0,TV2
+CP_0049,fptshop,FPT923484,Pin sạc dự phòng 20000mAh Xiaomi PD QC 3.0 22.5W kèm Cáp Type C,power_bank,Xiaomi,1.0,TV2
+CP_0050,tiki,277857264,Pin sạc dự phòng Anker Maggo A1664 Qi2 10000mAh 15W 1C,power_bank,Anker,0.9615,TV2
+CP_0050,cellphones,CPS93592,Pin sạc dự phòng Anker Maggo A1664 Qi2 10000mAh 15W 1C,power_bank,Anker,0.9615,TV2
+CP_0051,tiki,279104132,Pin sạc dự phòng Cuktech 10 Mini PB1055 10000mAh 55W,power_bank,Cuktech,0.96,TV2
+CP_0051,cellphones,CPS110678,Pin sạc dự phòng Cuktech 10 Mini PB1055 10000mAh 55W,power_bank,Cuktech,0.96,TV2
+CP_0052,tiki,279749758,Pin sạc dự phòng Ugreen PB721 35524B 20000mAh 130W,power_bank,Ugreen,0.9583,TV2
+CP_0052,cellphones,CPS89821,Pin sạc dự phòng Ugreen PB721 35524B 20000mAh 130W,power_bank,Ugreen,0.9583,TV2
+CP_0053,tiki,279408085,Pin sạc dự phòng Anker Zolo A110D 10000mAh 22.5W,power_bank,Anker,0.9565,TV2
+CP_0053,fptshop,FPT930403,Pin sạc dự phòng Anker Zolo A110D 10000mAh 22.5W,power_bank,Anker,0.9565,TV2
+CP_0054,tiki,279408089,Pin sạc dự phòng Anker A110E 20000mAh 22.5W tích hợp cáp USB-C,power_bank,Anker,0.8411,TV2
+CP_0054,cellphones,CPS116094,Pin sạc dự phòng Anker A110E 20000mAh 22.5W tích hợp cáp USB-C,power_bank,Anker,0.8411,TV2
+CP_0054,fptshop,FPT930406,Pin sạc dự phòng Anker Zolo A110E 20000mAh 22.5W,power_bank,Anker,0.9565,TV2
+CP_0055,tiki,279407458,Pin sạc dự phòng 25000mAh Anker Zolo A1695 165W,power_bank,Anker,0.9556,TV2
+CP_0055,fptshop,FPT921893,Pin sạc dự phòng 25000mAh Anker Zolo A1695 165W,power_bank,Anker,0.9556,TV2
+CP_0056,tiki,270211843,Pin sạc dự phòng Xiaomi Pocket Edition Pro 10.000mAh 33W,power_bank,Xiaomi,0.955,TV2
+CP_0056,cellphones,CPS75633,Pin sạc dự phòng Xiaomi Pocket Edition Pro 10.000mAh 33W,power_bank,Xiaomi,0.955,TV2
+CP_0057,tiki,279075866,Pin sạc dự phòng Cuktech CP13 PB100S 1C1A 10000mAh 30W,power_bank,Cuktech,0.8602,TV2
+CP_0057,cellphones,CPS110737,Pin sạc dự phòng Cuktech CP13 PB100S 1C1A 10000mAh 30W,power_bank,Cuktech,0.8602,TV2
+CP_0057,fptshop,FPT927721,Pin sạc dự phòng 10000mAh Cuktech PB100S 30W,power_bank,Cuktech,0.9524,TV2
+CP_0058,tiki,279748677,Pin sạc dự phòng Ugreen PB584 10000mAh 33W,power_bank,Ugreen,0.95,TV2
+CP_0058,fptshop,FPT931955,Pin sạc dự phòng Ugreen PB584 10000mAh 33W,power_bank,Ugreen,0.95,TV2
+CP_0059,tiki,279434605,Pin dự phòng Anker Zolo A110L 10000mAh 35W,power_bank,Anker,0.95,TV2
+CP_0059,fptshop,FPT932391,Pin dự phòng Anker Zolo A110L 10000mAh 35W,power_bank,Anker,0.95,TV2
+CP_0060,tiki,279408084,Pin sạc dự phòng Anker Prime A110B 20000mAh 220W có màn hình LED,power_bank,Anker,0.9398,TV2
+CP_0060,cellphones,CPS117401,Pin sạc dự phòng Anker Prime A110B 20000mAh 220W có màn hình LED,power_bank,Anker,0.9398,TV2
+CP_0061,tiki,277425032,Pin sạc dự phòng Xiaomi Lite BHR9350GL 2A1C 10000mAh 22.5W,power_bank,Xiaomi,0.9247,TV2
+CP_0061,cellphones,CPS118121,Pin sạc dự phòng Xiaomi Lite BHR9350GL 2A1C 10000mAh 22.5W,power_bank,Xiaomi,0.9247,TV2
+CP_0062,tiki,276679575,Pin sạc dự phòng Xiaomi 10000mAh 22.5W tích hợp cáp Type-C,power_bank,Xiaomi,0.9159,TV2
+CP_0062,cellphones,CPS95915,Pin sạc dự phòng Xiaomi 10000mAh 22.5W tích hợp cáp Type-C,power_bank,Xiaomi,0.9159,TV2
+CP_0063,tiki,273099300,Pin sạc dự phòng Pisen Quick High Power Box 10.000mAh 20W có chân cắm,power_bank,Pisen,0.9048,TV2
+CP_0063,cellphones,CPS108843,Pin sạc dự phòng Pisen Quick High Power Box 10.000mAh 20W có chân cắm,power_bank,Pisen,0.9048,TV2
+CP_0064,tiki,273586305,Pin sạc dự phòng Pisen Mr White Ultra D324 10000mAh,power_bank,Pisen,0.9032,TV2
+CP_0064,cellphones,CPS91099,Pin sạc dự phòng Pisen Mr White Ultra D324 10000mAh,power_bank,Pisen,0.9032,TV2
+CP_0065,tiki,279278036,Pin sạc dự phòng Aukey PB-Y63 Spark Mega 27600mAh 140W,power_bank,Aukey,0.8866,TV2
+CP_0065,cellphones,CPS114130,Pin sạc dự phòng Aukey PB-Y63 Spark Mega 27600mAh 140W,power_bank,Aukey,0.8866,TV2
+CP_0066,tiki,251248585,Pin sạc dự phòng 20000mAh Energizer 3.85V Li-Polymer 45W,power_bank,Energizer,0.88,TV2
+CP_0066,fptshop,FPT927809,Pin sạc dự phòng 20000mAh Energizer 3.85V Li-Polymer 45W,power_bank,Energizer,0.88,TV2
+CP_0067,tiki,47716945,Pin sạc dự phòng Mophie Qi2 10.000mAh,power_bank,Mophie,0.8788,TV2
+CP_0067,cellphones,CPS139593,Pin sạc dự phòng Mophie Qi2 10.000mAh,power_bank,Mophie,0.8788,TV2
+CP_0068,tiki,267541311,Pin sạc dự phòng 10000mAh Energizer 3.85V Li-Polymer 22.5W,power_bank,Energizer,0.8713,TV2
+CP_0068,fptshop,FPT927811,Pin sạc dự phòng 10000mAh Energizer 3.85V Li-Polymer 22.5W,power_bank,Energizer,0.8713,TV2
+CP_0069,tiki,279325128,Pin sạc dự phòng Xiaomi lite 2A1C 10.000mAh 22.5W,power_bank,Xiaomi,0.835,TV2
+CP_0069,cellphones,CPS101075,Pin sạc dự phòng Xiaomi lite 2A1C 10.000mAh 22.5W,power_bank,Xiaomi,0.835,TV2
+CP_0070,tiki,279104134,Pin sạc dự phòng Cuktech 15 Air PB150S có màn hình Led 15000mAh 100W,power_bank,Cuktech,0.8276,TV2
+CP_0070,cellphones,CPS110682,Pin sạc dự phòng Cuktech 15 Air PB150S có màn hình Led 15000mAh 100W,power_bank,Cuktech,0.8276,TV2
+CP_0071,tiki,279538003,Tai nghe Bluetooth thể thao Anker Soundcore C50i,wireless_earbuds,Anker,1.0,TV2
+CP_0071,cellphones,CPS123397,Tai nghe Bluetooth thể thao Anker Soundcore C50i,wireless_earbuds,Anker,1.0,TV2
+CP_0071,fptshop,FPT928401,Tai nghe Bluetooth thể thao Anker Soundcore C50I,wireless_earbuds,Anker,1.0,TV2
+CP_0072,tiki,276412583,Tai nghe Bluetooth True Wireless Sony WF-C510,wireless_earbuds,Sony,1.0,TV2
+CP_0072,cellphones,CPS89562,Tai nghe Bluetooth True Wireless Sony WF-C510,wireless_earbuds,Sony,1.0,TV2
+CP_0073,tiki,279705241,Tai nghe Bluetooth Apple AirPods 5 2026 Sạc Có Dây (MKFW4),wireless_earbuds,Apple Chính hãng,1.0,TV2
+CP_0073,cellphones,CPS141716,Tai nghe Bluetooth Apple AirPods 5 2026 Sạc Có Dây (MKFW4),wireless_earbuds,Apple Chính hãng,1.0,TV2
+CP_0074,tiki,276117054,Tai nghe Bluetooth Apple AirPods 4 | Chính hãng Apple Việt Nam,wireless_earbuds,Apple Chính hãng,1.0,TV2
+CP_0074,cellphones,CPS90173,Tai nghe Bluetooth Apple AirPods 4 | Chính hãng Apple Việt Nam,wireless_earbuds,Apple Chính hãng,1.0,TV2
+CP_0074,fptshop,FPT911675,Tai nghe AirPods 4,wireless_earbuds,Apple,1.0,TV2
+CP_0075,tiki,279823975,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Active,wireless_earbuds,Xiaomi,1.0,TV2
+CP_0075,cellphones,CPS124893,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Active,wireless_earbuds,Xiaomi,1.0,TV2
+CP_0076,tiki,279323604,Tai nghe Bluetooth True Wireless Xiaomi Redmi Buds 6 Play,wireless_earbuds,Xiaomi,1.0,TV2
+CP_0076,cellphones,CPS90852,Tai nghe Bluetooth True Wireless Xiaomi Redmi Buds 6 Play,wireless_earbuds,Xiaomi,1.0,TV2
+CP_0077,tiki,279324994,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Pro,wireless_earbuds,Xiaomi,1.0,TV2
+CP_0077,cellphones,CPS123159,Tai nghe Bluetooth Xiaomi Redmi Buds 8 Pro,wireless_earbuds,Xiaomi,1.0,TV2
+CP_0078,tiki,278873381,Tai nghe Bluetooth nhét tai Anker Soundcore P41i,wireless_earbuds,Anker,1.0,TV2
+CP_0078,fptshop,FPT928414,Tai nghe Bluetooth nhét tai Anker Soundcore P41i,wireless_earbuds,Anker,1.0,TV2
+CP_0079,tiki,278933162,Tai nghe Bluetooth True Wireless Anker Soundcore R60i NC,wireless_earbuds,Anker,1.0,TV2
+CP_0079,cellphones,CPS117109,Tai nghe Bluetooth True Wireless Anker Soundcore R60i NC,wireless_earbuds,Anker,1.0,TV2
+CP_0080,tiki,279280211,Tai nghe Bluetooth True Wireless Sony Linkbuds Open (WF-L910),wireless_earbuds,Sony,1.0,TV2
+CP_0080,cellphones,CPS94498,Tai nghe Bluetooth True Wireless Sony Linkbuds Open (WF-L910),wireless_earbuds,Sony,1.0,TV2
+CP_0081,tiki,276733471,Tai nghe Bluetooth True Wireless JBL Wave Beam 2,wireless_earbuds,JBL,1.0,TV2
+CP_0081,cellphones,CPS94468,Tai nghe Bluetooth True Wireless JBL Wave Beam 2,wireless_earbuds,JBL,1.0,TV2
+CP_0081,fptshop,FPT913243,Tai nghe Bluetooth nhét tai JBL Wave BEAM 2,wireless_earbuds,JBL,0.9315,TV2
+CP_0082,tiki,276381619,Tai nghe Bluetooth nhét tai Sony WF-C510,wireless_earbuds,Sony,1.0,TV2
+CP_0082,fptshop,FPT912644,Tai nghe Bluetooth nhét tai Sony WF-C510,wireless_earbuds,Sony,1.0,TV2
+CP_0083,tiki,278458759,Tai nghe bluetooth Amazfit Up,wireless_earbuds,AMAZFIT,1.0,TV2
+CP_0083,fptshop,FPT920611,Tai nghe bluetooth Amazfit Up,wireless_earbuds,AMAZFIT,1.0,TV2
+CP_0084,tiki,271820472,Tai nghe Bluetooth True Wireless Anker Soundcore R50i A3949,wireless_earbuds,Anker,1.0,TV2
+CP_0084,cellphones,CPS68415,Tai nghe Bluetooth True Wireless Anker Soundcore R50i A3949,wireless_earbuds,Anker,1.0,TV2
+CP_0085,tiki,278844189,Tai nghe Bluetooth True Wireless Havit TW991 Pro (ANC),wireless_earbuds,Havit,0.96,TV2
+CP_0085,cellphones,CPS110028,Tai nghe Bluetooth True Wireless Havit TW991 Pro (ANC),wireless_earbuds,Havit,0.96,TV2
+CP_0086,tiki,278321154,Tai nghe Bluetooth choàng đầu Anker Soundcore Space One,wireless_earbuds,Anker,0.9462,TV2
+CP_0086,fptshop,FPT928406,Tai nghe Bluetooth choàng đầu Anker Soundcore Space One,wireless_earbuds,Anker,0.9462,TV2
+CP_0087,tiki,276583227,Tai nghe Bluetooth nhét tai Anker Soundcore V20i,wireless_earbuds,Anker,0.9398,TV2
+CP_0087,fptshop,FPT928410,Tai nghe Bluetooth nhét tai Anker Soundcore V20i,wireless_earbuds,Anker,0.9398,TV2
+CP_0088,tiki,261037681,Tai nghe Bluetooth choàng đầu Sony WH-CH720N,wireless_earbuds,Sony,0.9296,TV2
+CP_0088,fptshop,FPT913525,Tai nghe Bluetooth choàng đầu Sony WH-CH720N,wireless_earbuds,Sony,0.9296,TV2
+CP_0089,tiki,278226380,Tai nghe Bluetooth thể thao Anker Soundcore AeroFit 2,wireless_earbuds,Anker,0.9072,TV2
+CP_0089,fptshop,FPT928398,Tai nghe Bluetooth thể thao Anker Soundcore AeroFit 2,wireless_earbuds,Anker,0.9072,TV2
+CP_0090,tiki,200013705,Tai nghe Bluetooth choàng đầu Logitech Zone Vibe 100,wireless_earbuds,Logitech,0.8611,TV2
+CP_0090,fptshop,FPT919723,Tai nghe Bluetooth choàng đầu Logitech Zone Vibe 100,wireless_earbuds,Logitech,0.8611,TV2
+CP_0091,tiki,276952004,Tai nghe không dây JBL Tune Beam 2 Ghost,wireless_earbuds,JBL,0.8571,TV2
+CP_0091,cellphones,CPS95117,Tai nghe không dây JBL Tune Beam 2 Ghost,wireless_earbuds,JBL,0.8571,TV2
+CP_0092,tiki,278723855,Tai nghe không dây Anker Soundcore Aeroclip 2,wireless_earbuds,Anker,0.8462,TV2
+CP_0092,cellphones,CPS144614,Tai nghe không dây Anker Soundcore Aeroclip 2,wireless_earbuds,Anker,0.8462,TV2
+CP_0093,tiki,276732259,Tai nghe không dây JBL Tune Beam 2,wireless_earbuds,JBL,0.8276,TV2
+CP_0093,cellphones,CPS95044,Tai nghe không dây JBL Tune Beam 2,wireless_earbuds,JBL,0.8276,TV2
+CP_0094,tiki,278482180,Tai nghe Bluetooth True Wireless Sony WF-C710N,wireless_earbuds,Sony,0.8205,TV2
+CP_0094,cellphones,CPS105274,Tai nghe Bluetooth True Wireless Sony WF-C710N,wireless_earbuds,Sony,0.8205,TV2
+CP_0095,tiki,176899932,Chuột không dây Logitech Signature M650 Size M,wireless_mouse,Logitech,0.9176,TV2
+CP_0095,cellphones,CPS43366,Chuột không dây Logitech Signature M650 Size M,wireless_mouse,Logitech,0.9176,TV2
+CP_0095,fptshop,FPT822217,Chuột Bluetooth Logitech M650,wireless_mouse,Logitech,1.0,TV2
+CP_0096,tiki,278746703,Chuột không dây Logitech MX Master 4,wireless_mouse,Logitech,1.0,TV2
+CP_0096,cellphones,CPS115801,Chuột không dây Logitech MX Master 4,wireless_mouse,Logitech,1.0,TV2
+CP_0097,tiki,170499194,Chuột không dây Logitech M650L,wireless_mouse,Logitech,1.0,TV2
+CP_0097,fptshop,FPT926746,Chuột không dây Logitech M650L,wireless_mouse,Logitech,1.0,TV2
+CP_0098,tiki,183513216,Chuột Bluetooth công thái học Logitech Lift Vertical,wireless_mouse,Logitech,1.0,TV2
+CP_0098,fptshop,FPT907977,Chuột Bluetooth công thái học Logitech Lift Vertical,wireless_mouse,Logitech,1.0,TV2
+CP_0099,tiki,262463239,Chuột không dây Logitech MX Anywhere 3S,wireless_mouse,Logitech,1.0,TV2
+CP_0099,cellphones,CPS69550,Chuột không dây Logitech MX Anywhere 3S,wireless_mouse,Logitech,1.0,TV2
+CP_0099,fptshop,FPT925288,Chuột không dây Bluetooth Logitech MX Anywhere 3s,wireless_mouse,Logitech,1.0,TV2
+CP_0100,tiki,279484828,Chuột không Dây Logitech Signature Comfort M840L,wireless_mouse,Logitech,1.0,TV2
+CP_0100,cellphones,CPS135277,Chuột không Dây Logitech Signature Comfort M840L,wireless_mouse,Logitech,1.0,TV2
+CP_0100,fptshop,FPT929747,Chuột không dây Logitech M840L,wireless_mouse,Logitech,1.0,TV2
+CP_0101,tiki,263046991,Chuột không dây Dell MS3320W,wireless_mouse,Dell,1.0,TV2
+CP_0101,cellphones,CPS130091,Chuột không dây Dell MS3320W,wireless_mouse,Dell,1.0,TV2
+CP_0102,tiki,279309960,Chuột không dây Philips SPK7438,wireless_mouse,Philips,1.0,TV2
+CP_0102,fptshop,FPT926240,Chuột không dây Philips SPK7438,wireless_mouse,Philips,1.0,TV2
+CP_0103,tiki,144803533,Chuột không dây Logitech Pop,wireless_mouse,Logitech,1.0,TV2
+CP_0103,fptshop,FPT912704,Chuột không dây Logitech Pop,wireless_mouse,Logitech,1.0,TV2
+CP_0104,tiki,168791800,Chuột không dây Logitech Signature M650 Size L,wireless_mouse,Logitech,1.0,TV2
+CP_0104,cellphones,CPS47187,Chuột không dây Logitech Signature M650 Size L,wireless_mouse,Logitech,1.0,TV2
+CP_0105,tiki,271696859,Chuột không dây Bluetooth Logitech Pebble M350S,wireless_mouse,Logitech,1.0,TV2
+CP_0105,cellphones,CPS68538,Chuột không dây Bluetooth Logitech Pebble M350S,wireless_mouse,Logitech,1.0,TV2
+CP_0105,fptshop,FPT925286,Chuột không dây Bluetooth Logitech Pebble M350S,wireless_mouse,Logitech,1.0,TV2
+CP_0106,tiki,188685608,Chuột không dây Logitech MX Master 3S,wireless_mouse,Logitech,1.0,TV2
+CP_0106,cellphones,CPS61818,Chuột không dây Logitech MX Master 3S,wireless_mouse,Logitech,1.0,TV2
+CP_0106,fptshop,FPT907696,Chuột Bluetooth Logitech MX Master 3S Đen,wireless_mouse,Logitech,0.9487,TV2
+CP_0107,tiki,184410513,Chuột không dây Logitech Lift Vertical,wireless_mouse,Logitech,1.0,TV2
+CP_0107,cellphones,CPS47097,Chuột không dây Logitech Lift Vertical,wireless_mouse,Logitech,1.0,TV2
+CP_0108,tiki,702134,Chuột không dây Logitech MX Anywhere 2S,wireless_mouse,Logitech,1.0,TV2
+CP_0108,cellphones,CPS33682,Chuột không dây Logitech MX Anywhere 2S,wireless_mouse,Logitech,1.0,TV2
+CP_0109,tiki,275863819,Chuột không dây HP 280 Silent,wireless_mouse,HP,1.0,TV2
+CP_0109,cellphones,CPS144538,Chuột không dây HP 280 Silent,wireless_mouse,HP,1.0,TV2
+CP_0110,tiki,279513624,Chuột Bluetooth Logitech M550 Silent,wireless_mouse,Logitech,1.0,TV2
+CP_0110,fptshop,FPT908712,Chuột Bluetooth Logitech M550 Silent,wireless_mouse,Logitech,1.0,TV2
+CP_0111,tiki,279324836,Chuột không dây Philips SPK7388,wireless_mouse,Philips,1.0,TV2
+CP_0111,cellphones,CPS113746,Chuột không dây Philips SPK7388,wireless_mouse,Philips,1.0,TV2
+CP_0111,fptshop,FPT926245,Chuột không dây Philips SPK7388,wireless_mouse,Philips,1.0,TV2
+CP_0112,tiki,279555756,Chuột không dây iCore IWM1005,wireless_mouse,Icore,1.0,TV2
+CP_0112,fptshop,FPT907616,Chuột không dây iCore IWM1005,wireless_mouse,Icore,1.0,TV2
+CP_0113,tiki,187827496,Chuột Gaming không dây Asus TUF M4,wireless_mouse,ASUS,1.0,TV2
+CP_0113,cellphones,CPS47421,Chuột Gaming không dây Asus TUF M4,wireless_mouse,ASUS,1.0,TV2
+CP_0113,fptshop,FPT924246,Chuột Gaming không dây Asus TUF Gaming M4 Wireless,wireless_mouse,Asus,1.0,TV2
+CP_0114,tiki,121242735,Chuột không dây Logitech M185,wireless_mouse,Logitech,1.0,TV2
+CP_0114,cellphones,CPS15168,Chuột không dây Logitech M185,wireless_mouse,Logitech,1.0,TV2
+CP_0115,tiki,299431,Chuột không dây Logitech M221,wireless_mouse,Logitech,1.0,TV2
+CP_0115,cellphones,CPS33615,Chuột không dây Logitech M221,wireless_mouse,Logitech,1.0,TV2
+CP_0116,tiki,4312979,Chuột không dây Logitech M220,wireless_mouse,Logitech,1.0,TV2
+CP_0116,fptshop,FPT882651,Chuột không dây Logitech M220,wireless_mouse,Logitech,1.0,TV2
+CP_0117,tiki,160305888,Chuột không dây Logitech M331,wireless_mouse,Logitech,1.0,TV2
+CP_0117,cellphones,CPS14134,Chuột không dây Logitech M331,wireless_mouse,Logitech,1.0,TV2
+CP_0117,fptshop,FPT905149,Chuột máy tính không dây Logitech M331 Wireless Mouse,wireless_mouse,Logitech,1.0,TV2
+CP_0118,tiki,174253619,Chuột Bluetooth Targus B581,wireless_mouse,Targus,1.0,TV2
+CP_0118,cellphones,CPS38983,Chuột Bluetooth Targus B581,wireless_mouse,Targus,1.0,TV2
+CP_0119,tiki,278746405,Chuột không dây Logitech MX Master 4 for Mac,wireless_mouse,Logitech,1.0,TV2
+CP_0119,cellphones,CPS115804,Chuột không dây Logitech MX Master 4 for Mac,wireless_mouse,Logitech,1.0,TV2
+CP_0120,tiki,279750917,Chuột không dây Ugreen MU105,wireless_mouse,Ugreen,1.0,TV2
+CP_0120,fptshop,FPT930687,Chuột không dây Ugreen MU105,wireless_mouse,Ugreen,1.0,TV2
+CP_0121,tiki,173058453,Chuột không dây Logitech Pop Mouse With Emoji,wireless_mouse,Logitech,0.9412,TV2
+CP_0121,cellphones,CPS93055,Chuột không dây Logitech Pop Mouse With Emoji,wireless_mouse,Logitech,0.9412,TV2
+CP_0122,tiki,275005959,Chuột Bluetooth Logitech M550L Silent,wireless_mouse,Logitech,0.8438,TV2
+CP_0122,fptshop,FPT928540,Chuột Bluetooth Logitech M550L Silent,wireless_mouse,Logitech,0.8438,TV2
+CP_0123,tiki,279745320,Chuột không dây Bluetooth Ugreen M556,wireless_mouse,Ugreen,0.8438,TV2
+CP_0123,cellphones,CPS111127,Chuột không dây Bluetooth Ugreen M556,wireless_mouse,Ugreen,0.8438,TV2
+CP_0124,tiki,279437667,Tai nghe Bluetooth choàng đầu Xiaomi REDMI Headphones Neo,wireless_earbuds,Xiaomi,0.9398,TV2
+CP_0124,fptshop,FPT928662,Tai nghe Bluetooth choàng đầu Xiaomi REDMI Headphones Neo,wireless_earbuds,Xiaomi,0.9398,TV2
+CP_0125,tiki,278723654,Tai nghe Bluetooth thể thao Anker Soundcore V40i,wireless_earbuds,Anker,0.8966,TV2
+CP_0125,fptshop,FPT928408,Tai nghe Bluetooth thể thao Anker Soundcore V40i,wireless_earbuds,Anker,0.8966,TV2
+CP_0094,fptshop,FPT922415,Tai nghe Bluetooth nhét tai Sony WF-C710N,wireless_earbuds,Sony,0.9275,TV2
+CP_0128,tiki,275811079,Tai nghe Bluetooth choàng đầu JBL LIVE670NC,wireless_earbuds,JBL,0.8533,TV2
+CP_0128,fptshop,FPT912459,Tai nghe Bluetooth choàng đầu JBL LIVE670NC,wireless_earbuds,JBL,0.8533,TV2
+CP_0130,tiki,275214864,Tai nghe Bluetooth choàng đầu Marshall Major V,wireless_earbuds,Marshall,0.8642,TV2
+CP_0130,fptshop,FPT908807,Tai nghe Bluetooth choàng đầu Marshall Major V,wireless_earbuds,Marshall,0.8642,TV2
+CP_0132,tiki,278630915,Tai nghe Bluetooth thể thao JBL Sense Lite,wireless_earbuds,JBL,0.88,TV2
+CP_0132,fptshop,FPT921859,Tai nghe Bluetooth thể thao JBL Sense Lite,wireless_earbuds,JBL,0.88,TV2
+CP_0133,tiki,207941744,Chuột không dây Ugreen M511,wireless_mouse,Ugreen,0.898,TV2
+CP_0133,fptshop,FPT930686,Chuột không dây Ugreen M511,wireless_mouse,Ugreen,0.898,TV2
